@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertAllowedUrl, extractPreview, isPublicAddress } from './link-preview';
+import { assertAllowedUrl, extractPreview, isPublicAddress } from '../api/link-preview';
 
 describe('link-preview', () => {
   it('menolak alamat internal', () => {
