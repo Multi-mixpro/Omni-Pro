@@ -2,7 +2,7 @@
  * Product Launch OS 3.0 - Article Pipeline View
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Grid,
   List,
@@ -10,13 +10,15 @@ import {
   Search,
   Pencil,
   Plus,
+  ChevronDown,
 } from 'lucide-react';
 import { Article, ArticleStage, BusinessUnit } from '../../types';
 import { isAllBusinessUnits } from '../../services/businessUnits';
 import { formatIDR } from '../../utils/calculations';
 import { stageBadgeClass, stageDotClass } from '../../utils/stageStyles';
 import { ConfirmDeleteButton } from '../shared/ConfirmDeleteButton';
-import { optimizedImageUrl } from '../../utils/cloudinary';
+import { Thumb } from '../shared/Thumb';
+import { usePersistentState } from '../../hooks/usePersistentState';
 
 interface ArticlePipelineViewProps {
   articles: Article[];
@@ -26,6 +28,8 @@ interface ArticlePipelineViewProps {
   onEditArticle?: (articleId: string) => void;
   onOpenQuickCreate?: () => void;
   canCreate?: boolean;
+  /** Filter awal dari kartu Dashboard (?view=). */
+  initialSavedView?: string;
 }
 
 export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
@@ -36,12 +40,25 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
   onEditArticle,
   onOpenQuickCreate,
   canCreate = false,
+  initialSavedView,
 }) => {
-  const [viewMode, setViewMode] = useState<'grid' | 'list' | 'kanban'>('grid');
+  const [viewMode, setViewMode] = usePersistentState<'grid' | 'list' | 'kanban'>('paten_pipeline_view', 'grid');
+  const [groupBy, setGroupBy] = usePersistentState<'none' | 'category' | 'stage'>('paten_pipeline_group', 'none');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedStageFilter, setSelectedStageFilter] = useState<string>('All');
-  const [selectedHealthFilter, setSelectedHealthFilter] = useState<string>('All');
-  const [savedView, setSavedView] = useState<string>('all');
+  const [selectedStageFilter, setSelectedStageFilter] = usePersistentState('paten_pipeline_stage', 'All');
+  const [selectedHealthFilter, setSelectedHealthFilter] = usePersistentState('paten_pipeline_health', 'All');
+  const initialStage = initialSavedView?.startsWith('stage:') ? initialSavedView.slice(6) : null;
+  const [savedView, setSavedView] = useState<string>(initialSavedView && !initialStage ? initialSavedView : 'all');
+  const [closedGroups, setClosedGroups] = useState<string[]>([]);
+
+  // Datang dari Dashboard: filter lama dibersihkan supaya angkanya sama.
+  const arrivalApplied = useRef(false);
+  useEffect(() => {
+    if (!initialSavedView || arrivalApplied.current) return;
+    arrivalApplied.current = true;
+    setSelectedStageFilter(initialStage || 'All');
+    setSelectedHealthFilter('All');
+  }, [initialSavedView, initialStage, setSelectedStageFilter, setSelectedHealthFilter]);
 
   const STAGES: ArticleStage[] = [
     'Prospect',
@@ -68,6 +85,9 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
     if (selectedStageFilter !== 'All' && a.stage !== selectedStageFilter) return false;
     if (selectedHealthFilter !== 'All' && a.scheduleHealth !== selectedHealthFilter) return false;
 
+    if (savedView === 'active') {
+      return a.status === 'Active' || a.status === 'In Production';
+    }
     if (savedView === 'at_risk') {
       return a.scheduleHealth === 'At Risk' || a.scheduleHealth === 'Overdue' || a.blockerCount > 0;
     }
@@ -81,8 +101,32 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
     return true;
   });
 
+  const groups = (() => {
+    if (groupBy === 'none') return [{ name: '', items: filteredArticles }];
+    const map = new Map<string, Article[]>();
+    filteredArticles.forEach((a) => {
+      const name = (groupBy === 'stage' ? a.stage : a.category) || 'Tanpa kategori';
+      map.set(name, [...(map.get(name) || []), a]);
+    });
+    const order = (name: string) => (groupBy === 'stage' ? STAGES.indexOf(name as ArticleStage) : 0);
+    return Array.from(map, ([name, items]) => ({ name, items }))
+      .sort((a, b) => order(a.name) - order(b.name) || a.name.localeCompare(b.name));
+  })();
+
+  const hasFilter = Boolean(searchQuery) || savedView !== 'all'
+    || selectedStageFilter !== 'All' || selectedHealthFilter !== 'All';
+  const resetFilters = () => {
+    setSearchQuery('');
+    setSavedView('all');
+    setSelectedStageFilter('All');
+    setSelectedHealthFilter('All');
+  };
+
+  const toggleGroup = (name: string) =>
+    setClosedGroups((list) => (list.includes(name) ? list.filter((g) => g !== name) : [...list, name]));
+
   return (
-    <div className="space-y-5 pb-12">
+    <div className="space-y-4 pb-12">
       {/* Top Controls Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
         <div>
@@ -135,7 +179,7 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
       {/* Saved Views & Search Bar */}
       <div className="space-y-2.5">
         <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-          <span className="text-slate-500 font-bold shrink-0 text-[11px]">Saved Views:</span>
+          <span className="text-slate-500 font-bold shrink-0 text-[11px]">Tampilan:</span>
           <button
             onClick={() => setSavedView('all')}
             className={`px-3 py-1 rounded-full font-bold transition-colors shrink-0 ${
@@ -145,6 +189,16 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
             }`}
           >
             Semua Artikel
+          </button>
+          <button
+            onClick={() => setSavedView('active')}
+            className={`px-3 py-1 rounded-full font-bold transition-colors shrink-0 ${
+              savedView === 'active'
+                ? 'bg-sky-600 text-white'
+                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            Aktif
           </button>
           <button
             onClick={() => setSavedView('at_risk')}
@@ -176,6 +230,11 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
           >
             Data Belum Lengkap (&lt;70%)
           </button>
+          {hasFilter && (
+            <button type="button" onClick={resetFilters} className="px-2 py-1 font-bold text-[#087E79] underline shrink-0">
+              Reset filter
+            </button>
+          )}
         </div>
 
         {/* Search & Filter Bar */}
@@ -215,23 +274,67 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
               <option value="At Risk">At Risk</option>
               <option value="Overdue">Overdue</option>
             </select>
+
+            {viewMode !== 'kanban' && (
+              <select
+                aria-label="Kelompokkan artikel"
+                value={groupBy}
+                onChange={(e) => setGroupBy(e.target.value as 'none' | 'category' | 'stage')}
+                className="flex-1 sm:flex-none px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#087E79]"
+              >
+                <option value="none">Tanpa grup</option>
+                <option value="category">Per kategori</option>
+                <option value="stage">Per stage</option>
+              </select>
+            )}
           </div>
         </div>
       </div>
 
+      {filteredArticles.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 px-4 py-12 text-center">
+          <p className="text-sm font-bold text-slate-800">
+            {hasFilter ? 'Tidak ada artikel yang cocok dengan filter' : 'Belum ada artikel'}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {hasFilter ? 'Longgarkan pencarian atau filter.' : 'Mulai dari tombol Tambah Artikel.'}
+          </p>
+          {hasFilter && (
+            <button type="button" onClick={resetFilters} className="mt-3 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white">
+              Hapus semua filter
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Grid Mode */}
-      {viewMode === 'grid' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filteredArticles.map((art) => (
+      {viewMode === 'grid' && filteredArticles.length > 0 && groups.map((group) => (
+        <section key={group.name || 'all'} className="space-y-2">
+          {group.name && (
+            <button
+              type="button"
+              aria-expanded={!closedGroups.includes(group.name)}
+              onClick={() => toggleGroup(group.name)}
+              className="flex w-full items-center gap-2 py-1 text-left"
+            >
+              <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform ${closedGroups.includes(group.name) ? '-rotate-90' : ''}`} />
+              <span className="text-sm font-extrabold text-slate-900">{group.name}</span>
+              <span className="rounded-full bg-slate-200 px-2 text-[11px] font-bold text-slate-600">{group.items.length}</span>
+              <span className="h-px flex-1 bg-slate-200" />
+            </button>
+          )}
+          {!closedGroups.includes(group.name) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3">
+          {group.items.map((art) => (
             <div
               key={art.id}
-              className="rounded-xl border border-slate-200 bg-white overflow-hidden hover:border-[#087E79] hover:shadow-2xs transition-all flex flex-col justify-between"
+              className="paten-card rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between"
             >
               <div className="p-3.5 space-y-2.5">
                 {/* Header Row & Image */}
                 <div className="flex items-start gap-3">
-                  <div className="relative w-16 h-16 shrink-0 rounded-lg overflow-hidden bg-slate-100 border border-slate-200">
-                    <img src={optimizedImageUrl(art.mainImage, 400)} alt={art.name} className="w-full h-full object-cover" />
+                  <div className="relative w-20 h-20 shrink-0 rounded-lg overflow-hidden bg-slate-100 border border-slate-200">
+                    <Thumb src={art.mainImage} alt={art.name} width={240} className="w-full h-full" />
                     {art.blockerCount > 0 && (
                       <div className="absolute top-0.5 right-0.5 bg-rose-600 text-white text-[8px] font-bold px-1 rounded flex items-center">
                         !
@@ -348,10 +451,12 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
             </div>
           ))}
         </div>
-      )}
+          )}
+        </section>
+      ))}
 
       {/* List Mode */}
-      {viewMode === 'list' && (
+      {viewMode === 'list' && filteredArticles.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
@@ -367,15 +472,22 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredArticles.map((art) => (
+                {groups.flatMap((group) => [
+                  ...(group.name ? [(
+                    <tr key={`group-${group.name}`} className="bg-slate-50">
+                      <td colSpan={7} className="px-4 py-2">
+                        <button type="button" onClick={() => toggleGroup(group.name)} aria-expanded={!closedGroups.includes(group.name)} className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                          <ChevronDown className={`h-3.5 w-3.5 text-slate-400 ${closedGroups.includes(group.name) ? '-rotate-90' : ''}`} />
+                          {group.name} <span className="font-bold text-slate-500">({group.items.length})</span>
+                        </button>
+                      </td>
+                    </tr>
+                  )] : []),
+                  ...(closedGroups.includes(group.name) ? [] : group.items).map((art) => (
                   <tr key={art.id} className="hover:bg-slate-50 transition-colors">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
-                        <img
-                          src={optimizedImageUrl(art.mainImage, 40)}
-                          alt={art.name}
-                          className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
-                        />
+                        <Thumb src={art.mainImage} alt={art.name} width={60} className="w-11 h-11 rounded-lg border border-slate-200 shrink-0" />
                         <div>
                           <span className="font-mono font-bold text-[#087E79]">
                             {art.code}
@@ -440,7 +552,8 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  )),
+                ])}
               </tbody>
             </table>
           </div>
@@ -448,7 +561,7 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
       )}
 
       {/* Kanban Mode */}
-      {viewMode === 'kanban' && (
+      {viewMode === 'kanban' && filteredArticles.length > 0 && (
         <div className="flex gap-4 overflow-x-auto pb-6">
           {STAGES.map((stage) => {
             const stageArticles = filteredArticles.filter((a) => a.stage === stage);
@@ -475,11 +588,7 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
                       className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2 hover:border-[#087E79] transition-all"
                     >
                       <div className="flex items-center gap-2">
-                        <img
-                          src={optimizedImageUrl(art.mainImage, 40)}
-                          alt={art.name}
-                          className="w-9 h-9 rounded-lg object-cover border border-slate-200"
-                        />
+                        <Thumb src={art.mainImage} alt={art.name} width={60} className="w-10 h-10 shrink-0 rounded-lg border border-slate-200" />
                         <div className="min-w-0 flex-1">
                           <span className="text-[10px] font-mono font-bold text-[#087E79]">{art.code}</span>
                           <h4 className="font-bold text-xs text-slate-900 truncate">

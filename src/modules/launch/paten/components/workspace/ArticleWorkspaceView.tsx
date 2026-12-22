@@ -3,6 +3,7 @@
  */
 
 import React, { useState } from 'react';
+import { usePersistentState } from '../../hooks/usePersistentState';
 import {
   ChevronDown,
   ChevronUp,
@@ -173,6 +174,14 @@ function getPanelState(key: string, article: Article): PanelState {
   }
 }
 
+const PANEL_KEYS = PROCESS_PHASES.flatMap((phase) => phase.panelKeys);
+
+const PANEL_DOT_CLASS: Record<PanelTone, string> = {
+  complete: 'bg-emerald-500',
+  partial: 'bg-amber-500',
+  empty: 'bg-slate-300',
+};
+
 const PANEL_TONE_CLASS: Record<PanelTone, string> = {
   complete: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   partial: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -192,35 +201,22 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
   saveStatus,
   onEditArticle,
 }) => {
-  // State for opening/closing the 7 development panels (closed by default)
-  const [openPanels, setOpenPanels] = useState<Record<string, boolean>>({
-    brief: false,
-    colors: false,
-    sizes: false,
-    materials: false,
-    suppliers: false,
-    pattern: false,
-    sampling: false,
-  });
+  // Panel yang dibuka diingat; bila belum pernah, buka lembar pertama yang belum lengkap.
+  const [savedPanels, setSavedPanels] = usePersistentState<Record<string, boolean> | null>('paten_workspace_panels', null);
+  const [firstIncomplete] = useState(
+    () => PANEL_KEYS.find((key) => getPanelState(key, article).tone !== 'complete') || PANEL_KEYS[0],
+  );
+  const openPanels: Record<string, boolean> = savedPanels ?? { [firstIncomplete]: true };
 
-  const togglePanel = (key: string) => {
-    setOpenPanels((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
+  const togglePanel = (key: string) => setSavedPanels({ ...openPanels, [key]: !openPanels[key] });
+  const setAllPanels = (open: boolean) =>
+    setSavedPanels(Object.fromEntries(PANEL_KEYS.map((key) => [key, open])));
 
-  const handleExpandAll = () => {
-    const allOpened: Record<string, boolean> = {};
-    panelsConfig.forEach((p) => {
-      allOpened[p.key] = true;
-    });
-    setOpenPanels(allOpened);
-  };
-
-  const handleCollapseAll = () => {
-    const allClosed: Record<string, boolean> = {};
-    panelsConfig.forEach((p) => {
-      allClosed[p.key] = false;
-    });
-    setOpenPanels(allClosed);
+  const jumpToPanel = (key: string) => {
+    setSavedPanels({ ...openPanels, [key]: true });
+    requestAnimationFrame(() =>
+      document.getElementById(`panel-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    );
   };
 
   const handleStageChange = (newStage: ArticleStage) => {
@@ -305,11 +301,11 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
   ];
 
   return (
-    <div className="max-w-6xl mx-auto p-2.5 sm:p-4 space-y-3.5 text-xs text-slate-900">
+    <div className="max-w-[1400px] mx-auto p-1 sm:p-2 space-y-3.5 text-xs text-slate-900">
       {/* Article Header & Control Bar */}
       <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             <span className="p-2 rounded-2xl bg-violet-100 text-violet-600 shrink-0">
               <Zap className="w-4 h-4" />
             </span>
@@ -322,7 +318,7 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
                 </span>
               </div>
               <div className="flex items-center gap-2 mt-1 flex-wrap">
-                <p className="text-[11px] text-slate-500">
+                <p className="hidden sm:block text-[11px] text-slate-500">
                   7 Lembar Kerja R&D Development Produk (Concept to Sampling).
                 </p>
                 {saveStatus}
@@ -343,13 +339,15 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
             )}
             <div className="flex items-center gap-1.5">
               <button
-                onClick={handleExpandAll}
+                type="button"
+                onClick={() => setAllPanels(true)}
                 className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[10px] sm:text-[11px] font-bold text-slate-700 transition-colors"
               >
                 Buka Semua (7)
               </button>
               <button
-                onClick={handleCollapseAll}
+                type="button"
+                onClick={() => setAllPanels(false)}
                 className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[10px] sm:text-[11px] font-bold text-slate-700 transition-colors"
               >
                 Tutup Semua
@@ -367,7 +365,7 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
         </div>
 
         {/* Indicator Strip — 5 indikator utama artikel (konsisten dgn kartu Pipeline) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-3 border-t border-slate-100">
+        <div className="grid grid-cols-3 lg:grid-cols-5 gap-2 pt-3 border-t border-slate-100">
           {/* Workflow progress */}
           <div className="p-2.5 rounded-xl border border-slate-100 bg-slate-50/60">
             <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wide">Workflow</div>
@@ -422,12 +420,43 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
             <option value="Specification">Step 2: Specification</option>
             <option value="Source & Pattern">Step 3: Source & Pattern</option>
             <option value="Sampling">Step 4: Sampling</option>
+            <option value="Costing">Step 5: Costing</option>
+            <option value="Production Plan">Step 6: Production Plan</option>
+            <option value="Production">Step 7: Production</option>
+            <option value="Launch">Step 8: Launch</option>
           </select>
         </div>
       </div>
 
+      {/* Lompat cepat: baris geser di layar kecil, rel samping di layar lebar */}
+      <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_230px] xl:items-start xl:gap-4">
+      <nav aria-label="Lembar kerja" className="scrollbar-none mb-3 flex gap-1.5 overflow-x-auto pb-1 xl:order-2 xl:sticky xl:top-[154px] xl:mb-0 xl:flex-col xl:overflow-visible xl:rounded-2xl xl:border xl:border-slate-200 xl:bg-white xl:p-2">
+        <p className="hidden px-2 pb-1 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 xl:block">
+          Lembar kerja · {PANEL_KEYS.filter((key) => getPanelState(key, article).tone === 'complete').length}/{PANEL_KEYS.length} lengkap
+        </p>
+        {panelsConfig.map((p) => {
+          const state = getPanelState(p.key, article);
+          return (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => jumpToPanel(p.key)}
+              title={`${p.title}: ${state.label}`}
+              className={`flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-left text-[11px] font-semibold xl:w-full xl:rounded-xl xl:border-transparent ${
+                openPanels[p.key]
+                  ? 'border-teal-300 bg-teal-50 text-teal-900'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <span className={`h-2 w-2 shrink-0 rounded-full ${PANEL_DOT_CLASS[state.tone]}`} />
+              <span className="whitespace-nowrap xl:flex-1 xl:truncate">{p.title}</span>
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Sequential 7 Panels grouped by 3 Process Phases */}
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6 xl:order-1">
         {PROCESS_PHASES.map((phase) => {
           const phasePanels = panelsConfig.filter((p) => p.phaseId === phase.id);
           const theme = phase.colorTheme;
@@ -460,11 +489,20 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
                   return (
                     <div
                       key={p.key}
-                      className={`bg-white rounded-xl overflow-hidden shadow-2xs transition-all ${theme.border}`}
+                      id={`panel-${p.key}`}
+                      className={`scroll-mt-[170px] bg-white rounded-xl overflow-hidden shadow-2xs transition-all ${theme.border}`}
                     >
                       {/* Panel Header */}
                       <div
+                        role="button"
+                        tabIndex={0}
+                        aria-expanded={isOpen}
                         onClick={() => togglePanel(p.key)}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Enter' && event.key !== ' ') return;
+                          event.preventDefault();
+                          togglePanel(p.key);
+                        }}
                         className={`px-3 sm:px-3.5 py-2.5 cursor-pointer flex items-center justify-between transition-colors ${
                           isOpen ? theme.headerBgOpen : theme.headerBg
                         }`}
@@ -505,7 +543,7 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
 
                       {/* Panel Body */}
                       {isOpen && (
-                        <div className="p-3 sm:p-4 bg-white space-y-3 border-t border-slate-100">
+                        <div className="paten-fade-in p-3 sm:p-4 bg-white space-y-3 border-t border-slate-100">
                           {p.component}
 
                           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
@@ -529,6 +567,7 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
             </div>
           );
         })}
+      </div>
       </div>
 
       {/* Post-Sampling Link Banner to Implementasi Artikel */}

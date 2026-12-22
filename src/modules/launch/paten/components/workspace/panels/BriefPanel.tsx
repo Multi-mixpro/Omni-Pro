@@ -22,7 +22,8 @@ import {
 } from 'lucide-react';
 import { Article } from '../../../types';
 import { ConfirmDeleteButton } from '../../shared/ConfirmDeleteButton';
-import { optimizedImageUrl } from '../../../utils/cloudinary';
+import { LinkThumb } from '../../../../creative/LinkThumb';
+import { extractLinks, sourceLabel } from '../../../../creative/references';
 import { formatIDR } from '../../../utils/calculations';
 
 interface BriefPanelProps {
@@ -50,6 +51,35 @@ export const BriefPanel: React.FC<BriefPanelProps> = ({ article, onUpdateArticle
       briefIntent,
       targetUserDescription,
       acceptanceCriteria,
+      lastUpdated: new Date().toISOString(),
+    });
+  };
+
+  const [linkDraft, setLinkDraft] = useState('');
+  const [linkError, setLinkError] = useState('');
+
+  const handleAddLinks = (event: React.FormEvent) => {
+    event.preventDefault();
+    const known = new Set((article.references || []).map((r) => r.url));
+    const added = extractLinks(linkDraft).filter((url) => !known.has(url));
+    if (!added.length) {
+      setLinkError('Tempel tautan lengkap (https://…) yang belum ada di daftar.');
+      return;
+    }
+    setLinkDraft('');
+    setLinkError('');
+    onUpdateArticle({
+      ...article,
+      references: [
+        ...(article.references || []),
+        ...added.map((url, index) => ({
+          id: `ref-${Date.now()}-${index}`,
+          type: 'link' as const,
+          url,
+          title: sourceLabel(url),
+          label: 'detail' as const,
+        })),
+      ],
       lastUpdated: new Date().toISOString(),
     });
   };
@@ -244,8 +274,7 @@ export const BriefPanel: React.FC<BriefPanelProps> = ({ article, onUpdateArticle
         />
       </div>
 
-      {/* References & Inspiration Board — tampilan saja.
-          Penambahan referensi dilakukan di form Tambah Prospek Artikel Baru. */}
+      {/* Papan referensi: thumbnail tautan, tambah & hapus langsung di sini. */}
       <div className="space-y-2.5 bg-gradient-to-br from-violet-50 to-violet-100/50 p-3.5 rounded-2xl border border-violet-200">
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-violet-200/70">
           <h4 className="font-bold flex items-center gap-1.5 text-violet-950 text-[11px]">
@@ -255,31 +284,38 @@ export const BriefPanel: React.FC<BriefPanelProps> = ({ article, onUpdateArticle
               {article.references?.length || 0}
             </span>
           </h4>
-          <span className="text-[10px] text-violet-900/60 italic hidden sm:inline">
-            Ditambahkan saat pembuatan artikel
-          </span>
         </div>
+
+        <form onSubmit={handleAddLinks} className="flex gap-2">
+          <input
+            type="text"
+            inputMode="url"
+            aria-label="Tempel tautan referensi"
+            value={linkDraft}
+            onChange={(e) => setLinkDraft(e.target.value)}
+            placeholder="Tempel tautan (Pinterest, marketplace, Drive…) lalu Enter"
+            className="min-w-0 flex-1 rounded-lg border border-violet-200 bg-white px-3 py-1.5 text-xs"
+          />
+          <button type="submit" disabled={!linkDraft.trim()} className="shrink-0 rounded-lg bg-violet-600 px-3.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-40">
+            Tambah
+          </button>
+        </form>
+        {linkError && <p role="alert" className="text-[11px] font-semibold text-rose-600">{linkError}</p>}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {(article.references || []).map((ref) => {
-            const isImage = !!ref.url && /\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(ref.url);
             return (
               <div
                 key={ref.id}
                 className="p-2.5 bg-white rounded-xl border border-slate-200 flex items-start gap-2.5 shadow-2xs"
               >
-                {isImage ? (
-                  <a href={ref.url} target="_blank" rel="noreferrer" className="shrink-0">
-                    <img
-                      src={optimizedImageUrl(ref.url, 96)}
-                      alt={ref.title}
-                      loading="lazy"
-                      className="w-11 h-11 rounded-lg object-cover border border-slate-200"
-                    />
+                {ref.url ? (
+                  <a href={ref.url} target="_blank" rel="noreferrer noopener" className="shrink-0">
+                    <LinkThumb url={ref.url} className="h-20 w-20 rounded-lg border border-slate-200" />
                   </a>
                 ) : (
-                  <span className="w-11 h-11 rounded-lg bg-violet-50 border border-violet-100 flex items-center justify-center shrink-0">
-                    <LinkIcon className="w-4 h-4 text-violet-500" />
+                  <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg border border-violet-100 bg-violet-50">
+                    <LinkIcon className="h-5 w-5 text-violet-500" />
                   </span>
                 )}
 
@@ -322,7 +358,7 @@ export const BriefPanel: React.FC<BriefPanelProps> = ({ article, onUpdateArticle
           })}
           {(article.references || []).length === 0 && (
             <p className="text-[11px] text-violet-900/50 italic sm:col-span-2 py-2">
-              Belum ada referensi. Tambahkan saat mengisi form Tambah Prospek Artikel Baru.
+              Belum ada referensi. Tempel tautan di kolom atas.
             </p>
           )}
         </div>

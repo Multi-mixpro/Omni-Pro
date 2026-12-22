@@ -25,6 +25,7 @@ import {
 import { Article } from '../../types';
 import { formatIDR } from '../../utils/calculations';
 import { ProductImage } from '../shared/ProductImage';
+import { LinkThumb } from '../../../creative/LinkThumb';
 
 interface ArticleBriefViewProps {
   article: Article;
@@ -66,7 +67,7 @@ export const ArticleBriefView: React.FC<ArticleBriefViewProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
+    <div className="max-w-[1400px] mx-auto p-1 sm:p-3 space-y-5">
       {/* Top Header Card */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -318,9 +319,7 @@ export const ArticleBriefView: React.FC<ArticleBriefViewProps> = ({
                       title={`Buka sumber referensi: ${ref.url}`}
                       className="group flex items-center gap-2 p-2.5 rounded-xl bg-white border border-slate-200 hover:border-violet-400 hover:bg-violet-50/40 transition-colors shadow-2xs"
                     >
-                      <span className="w-8 h-8 rounded-lg bg-violet-50 border border-violet-100 grid place-items-center shrink-0">
-                        <LinkIcon className="w-3.5 h-3.5 text-violet-500" />
-                      </span>
+                      <LinkThumb url={ref.url} className="h-16 w-16 shrink-0 rounded-lg border border-slate-200" />
                       <span className="min-w-0 flex-1">
                         <span className="block font-bold text-xs text-slate-900 truncate">
                           {ref.title}
@@ -339,7 +338,7 @@ export const ArticleBriefView: React.FC<ArticleBriefViewProps> = ({
                 </div>
               ) : (
                 <p className="text-xs text-slate-400 italic">
-                  Belum ada link referensi. Tambahkan lewat tombol Edit Data Artikel.
+                  Belum ada link referensi. Tambahkan di Workspace, lembar 1. Brief & Arah Produk.
                 </p>
               )}
             </div>

@@ -31,7 +31,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
   const bomTotal = calculateBOMTotal(article.materials || []);
 
   return (
-    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6 print:p-0 print:max-w-none">
+    <div className="max-w-[1400px] mx-auto p-1 sm:p-3 space-y-5 print:p-0 print:max-w-none">
       {/* Top Header & Export Controls */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
         <div>

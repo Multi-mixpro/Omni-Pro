@@ -17,7 +17,21 @@ import { Article, ApprovalGate, DecisionRequest, BlockerItem, BusinessUnit, Arti
 import { isAllBusinessUnits } from '../../services/businessUnits';
 import { formatIDR } from '../../utils/calculations';
 import { stageBadgeClass, stageDotClass } from '../../utils/stageStyles';
-import { optimizedImageUrl } from '../../utils/cloudinary';
+import { Thumb } from '../shared/Thumb';
+
+/** Kartu yang bisa diklik juga harus bisa dicapai lewat keyboard. */
+function clickable(action: () => void) {
+  return {
+    role: 'button',
+    tabIndex: 0,
+    onClick: action,
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      action();
+    },
+  };
+}
 
 interface DashboardViewProps {
   articles: Article[];
@@ -26,7 +40,7 @@ interface DashboardViewProps {
   blockers: BlockerItem[];
   activeBusinessUnit: BusinessUnit;
   onOpenArticle: (articleId: string, initialTab?: 'brief' | 'detail' | 'workspace') => void;
-  onSelectTab: (tab: string) => void;
+  onSelectTab: (tab: string, view?: string) => void;
   onOpenQuickCreate?: () => void;
   canCreate?: boolean;
 }
@@ -99,6 +113,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     count: filteredArticles.filter((a) => a.stage === stage).length,
   })).filter((entry) => entry.count > 0);
 
+  const recentArticles = filteredArticles.filter((a) => a.stage !== 'Prospect').slice(0, 6);
+
   const safeApprovals = pendingApprovals || [];
   const safeBlockers = blockers || [];
   const safeDecisions = decisions || [];
@@ -164,7 +180,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {safeApprovals.slice(0, 2).map((app) => (
               <div
                 key={app.id}
-                onClick={() => onSelectTab && onSelectTab('approvals')}
+                {...clickable(() => onSelectTab('approvals'))}
                 className="p-3 rounded-xl bg-amber-50/50 border border-amber-200 hover:border-amber-400 cursor-pointer transition-all space-y-1 shadow-2xs"
               >
                 <div className="flex items-center justify-between text-[11px] font-mono font-bold">
@@ -186,7 +202,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {safeBlockers.slice(0, 2).map((blk) => (
               <div
                 key={blk.id}
-                onClick={() => onSelectTab && onSelectTab('tasks')}
+                {...clickable(() => onSelectTab('tasks'))}
                 className="p-3 rounded-xl bg-rose-50/60 border border-rose-200 hover:border-rose-400 cursor-pointer transition-all space-y-1 shadow-2xs"
               >
                 <div className="flex items-center justify-between text-[11px] font-mono font-bold">
@@ -211,7 +227,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {/* Active Articles */}
         <div
-          onClick={() => onSelectTab('pipeline')}
+          {...clickable(() => onSelectTab('pipeline', 'active'))}
           className="p-3.5 rounded-2xl bg-gradient-to-br from-sky-50 to-sky-100/60 border border-sky-200 hover:border-sky-400 cursor-pointer transition-all shadow-2xs"
         >
           <div className="flex items-center justify-between">
@@ -234,7 +250,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* At Risk & Overdue */}
         <div
-          onClick={() => onSelectTab('pipeline')}
+          {...clickable(() => onSelectTab('pipeline', 'at_risk'))}
           className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-50 to-amber-100/60 border border-amber-200 hover:border-amber-400 cursor-pointer transition-all shadow-2xs"
         >
           <div className="flex items-center justify-between">
@@ -257,7 +273,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {/* Ready For Production */}
         <div
-          onClick={() => onSelectTab('pipeline')}
+          {...clickable(() => onSelectTab('pipeline', 'ready_prod'))}
           className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-50 to-emerald-100/60 border border-emerald-200 hover:border-emerald-400 cursor-pointer transition-all shadow-2xs"
         >
           <div className="flex items-center justify-between">
@@ -324,7 +340,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {stageDistribution.map((entry) => (
                 <button
                   key={entry.stage}
-                  onClick={() => onSelectTab('pipeline')}
+                  onClick={() => onSelectTab('pipeline', `stage:${entry.stage}`)}
                   className="flex items-center gap-1.5 text-[10px] font-bold text-slate-600 hover:text-slate-900 transition-colors"
                 >
                   <span className={`w-2 h-2 rounded-full ${stageDotClass(entry.stage)}`} />
@@ -383,7 +399,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Status Artikel Terbaru
             </h2>
             <p className="text-xs text-slate-500 font-medium">
-              Akses cepat ke Brief, Detail, atau Workspace Artikel
+              Enam artikel pipeline teratas. Selengkapnya ada di Pipeline.
             </p>
           </div>
 
@@ -397,19 +413,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filteredArticles.map((art) => (
+          {recentArticles.map((art) => (
             <div
               key={art.id}
-              className="rounded-xl border border-slate-200 bg-white overflow-hidden hover:border-[#087E79] hover:shadow-2xs transition-all flex flex-col justify-between"
+              className="paten-card rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between"
             >
               {/* Card Body */}
               <div className="p-3 space-y-2">
                 <div className="flex items-start gap-2.5">
-                  <img
-                    src={optimizedImageUrl(art.mainImage, 56)}
-                    alt={art.name}
-                    className="w-14 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
-                  />
+                  <Thumb src={art.mainImage} alt={art.name} width={120} className="w-14 h-14 rounded-lg border border-slate-200 shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-1">
                       <span className="text-[11px] font-mono font-bold text-[#087E79] truncate">

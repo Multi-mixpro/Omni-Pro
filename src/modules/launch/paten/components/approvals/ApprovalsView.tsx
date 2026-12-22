@@ -79,7 +79,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   };
 
   return (
-    <div className="space-y-5 pb-12 max-w-5xl mx-auto">
+    <div className="space-y-5 pb-12 max-w-7xl mx-auto">
       {/* Header */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between gap-3">
         <div>

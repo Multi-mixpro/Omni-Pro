@@ -13,6 +13,7 @@ import {
   LogOut,
   Users,
   Circle,
+  RefreshCw,
 } from 'lucide-react';
 import { BusinessUnit, ApprovalGate } from '../../types';
 import { useWorkspaceUnits } from '../../../data/businessWorkspace';
@@ -173,7 +174,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800 transition-colors border border-slate-200"
           >
             <Layers className="w-3.5 h-3.5 text-[#087E79]" />
-            <span className="truncate max-w-[120px]">{activeBusinessUnit}</span>
+            <span className="truncate max-w-[64px] sm:max-w-[120px]">{activeBusinessUnit}</span>
             <ChevronDown className="w-3 h-3 text-slate-400" />
           </button>
 
@@ -224,7 +225,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       {/* Right Area: Actions & Profile */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-0.5 sm:gap-2">
         {/* Quick Search Mobile */}
         <button
           onClick={onOpenGlobalSearch}
@@ -234,9 +235,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           <Search className="w-4 h-4" />
         </button>
 
-        <button type="button" onClick={onRefresh} disabled={isRefreshing}
-          className={`rounded-lg border px-2 py-1 text-xs font-semibold disabled:opacity-50 ${syncHealthy ? 'border-slate-200 text-slate-700' : 'border-amber-200 text-amber-800'}`}>
-          {isRefreshing ? 'Memuat…' : 'Segarkan'}
+        <button type="button" onClick={onRefresh} disabled={isRefreshing} aria-label="Segarkan data" title="Segarkan data"
+          className={`rounded-lg border p-1.5 text-xs font-semibold disabled:opacity-50 sm:px-2 sm:py-1 ${syncHealthy ? 'border-slate-200 text-slate-700' : 'border-amber-200 text-amber-800'}`}>
+          <RefreshCw className={`h-4 w-4 sm:hidden ${isRefreshing ? 'animate-spin' : ''}`} />
+          <span className="hidden sm:inline">{isRefreshing ? 'Memuat…' : 'Segarkan'}</span>
         </button>
 
         {/* Team Activity Dropdown */}
@@ -300,7 +302,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         {canCreate && (
           <button
             onClick={onOpenQuickCreate}
-            className="paten-primary-action flex items-center gap-1.5 px-3 py-1.5 text-white font-bold text-xs transition-all active:scale-95"
+            className="paten-primary-action hidden md:flex items-center gap-1.5 px-3 py-1.5 text-white font-bold text-xs transition-all active:scale-95"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             <span className="hidden sm:inline">Tambah Artikel</span>

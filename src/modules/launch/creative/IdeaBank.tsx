@@ -1,9 +1,14 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, Copy, Eye, ExternalLink, FileText, Info, Lightbulb, Link2, Plus, RefreshCw, Search, Sparkles, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bookmark, Copy, Eye, ExternalLink, LayoutGrid, Lightbulb, Link2, List, Plus, RefreshCw, Search, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useWorkspaceUnits } from '../data/businessWorkspace';
 import { CopyRichTextContent, CopyScriptViewerModal, stripCopyRichText } from './CopyRichText';
 import { button, CopyTemplateForm, errorText, field, IdeaForm, Options, primary } from './CreativeForms';
+import { IdeaDetail } from './IdeaDetail';
+import { IdeaGallery, IdeaStatusChip } from './IdeaGallery';
+import { IdeaQuickAdd } from './IdeaQuickAdd';
+import { LinkThumb } from './LinkThumb';
+import { groupIdeas, ideaGroupings, sourceLabel, type IdeaGrouping } from './references';
 import {
   copyFormats,
   copyTemplates,
@@ -18,9 +23,9 @@ import {
   platforms,
   purgeCreativeDemoData,
   safeOutputUrl,
-  taskStatuses,
   type CopyTemplate,
   type Idea,
+  type ListedIdea,
 } from './repository';
 
 export function ReferenceLinks({ urls }: { urls: string[] }) {
@@ -43,12 +48,34 @@ export function ReferenceLinks({ urls }: { urls: string[] }) {
 type IdeaBankTab = 'ideas' | 'scripts' | 'references';
 type IdeaSortOrder = 'newest' | 'unit_asc' | 'unit_desc' | 'title_asc';
 
+const GROUPINGS = Object.keys(ideaGroupings) as IdeaGrouping[];
+const VIEWS = ['grid', 'list'] as const;
+
+/** Pilihan tampilan yang diingat per browser. */
+function usePreference<T extends string>(key: string, allowed: readonly T[], fallback: T) {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const saved = localStorage.getItem(key) as T;
+      return allowed.includes(saved) ? saved : fallback;
+    } catch {
+      return fallback;
+    }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(key, value); } catch { /* pilihan hanya tidak diingat */ }
+  }, [key, value]);
+  return [value, setValue] as const;
+}
+
 export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string; canEdit: boolean; onConvert: (idea: Idea) => void; unit: string }) {
   const client = useQueryClient();
   const units = useWorkspaceUnits();
   const [activeTab, setActiveTab] = useState<IdeaBankTab>('ideas');
   const [sortBy, setSortBy] = useState<IdeaSortOrder>('newest');
-  const [page, setPage] = useState(0);
+  const [groupBy, setGroupBy] = usePreference<IdeaGrouping>('creative_idea_group', GROUPINGS, 'status');
+  const [view, setView] = usePreference<'grid' | 'list'>('creative_idea_view', VIEWS, 'grid');
+  const [activeGroup, setActiveGroup] = useState<string | null>(null);
+  const [detail, setDetail] = useState<ListedIdea | null>(null);
   const [priority, setPriority] = useState(false);
   const [queue, setQueue] = useState('');
   const [searchIdea, setSearchIdea] = useState('');
@@ -63,10 +90,14 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
 
-  const query = useQuery({
-    queryKey: ['creative', userId, 'ideas', unit, page, priority, queue],
-    queryFn: ({ signal }) => ideas(page, priority, queue, signal, unit),
+  const query = useInfiniteQuery({
+    queryKey: ['creative', userId, 'ideas', unit, priority, queue],
+    queryFn: ({ pageParam, signal }) => ideas(pageParam, priority, queue, signal, unit),
+    initialPageParam: 0,
+    // Server mengembalikan satu baris lebih bila masih ada halaman berikutnya.
+    getNextPageParam: (lastPage, pages) => (lastPage.length > PAGE_SIZE ? pages.length : undefined),
   });
+  const allIdeas = [...new Map((query.data?.pages ?? []).flatMap(rows => rows.slice(0, PAGE_SIZE)).map(row => [row.id, row])).values()];
 
   const templatesQuery = useQuery({
     queryKey: ['creative-copy-library', unit],
@@ -103,7 +134,6 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
   const saved = () => {
     setEditor(null);
     setInitialScriptForIdea(undefined);
-    setPage(0);
     setNotice('Ide beserta lampiran naskah tersimpan.');
     void client.invalidateQueries({ queryKey: ['creative', userId, 'ideas'] });
     void client.invalidateQueries({ queryKey: ['creative', userId, 'tasks'] });
@@ -142,15 +172,28 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
     return 0;
   };
 
-  const ideaRows = (query.data ?? [])
+  const ideaRows = allIdeas
     .filter(item => {
       if (!searchIdea.trim()) return true;
       const q = searchIdea.trim().toLowerCase();
-      return item.title.toLowerCase().includes(q) || item.brief.toLowerCase().includes(q);
+      return [item.title, item.brief, ...(item.reference_urls ?? [])].some(text => text.toLowerCase().includes(q));
     })
     .sort((a, b) => compareBySortOrder(a.business_unit_id, b.business_unit_id, a.title, b.title));
 
-  const hasDemoIdeas = (query.data ?? []).some(item => isDemoText(item.title));
+  const unitName = (id?: string | null) =>
+    id ? units.data?.find(row => row.id === id)?.name ?? 'Unit bisnis' : 'Unit belum ditetapkan';
+
+  const groups = groupIdeas(ideaRows, groupBy, {
+    platform: platform => platforms[platform as Idea['platform']] ?? platform,
+    unit: unitName,
+  });
+  const selectedGroup = groups.some(group => group.key === activeGroup) ? activeGroup : null;
+  const shownGroups = selectedGroup === null ? groups : groups.filter(group => group.key === selectedGroup);
+  const visibleIdeas = shownGroups.flatMap(group => group.items);
+  const detailIdea = detail ? allIdeas.find(row => row.id === detail.id) ?? detail : null;
+  const detailPosition = detailIdea ? visibleIdeas.findIndex(row => row.id === detailIdea.id) : -1;
+
+  const hasDemoIdeas = allIdeas.some(item => isDemoText(item.title));
 
   const templateMap = new Map((templatesQuery.data ?? []).map(tpl => [tpl.id, tpl]));
 
@@ -168,24 +211,32 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
     })
     .sort((a, b) => compareBySortOrder(a.business_unit_id, b.business_unit_id, a.title, b.title));
 
-  const referenceEntries = (query.data ?? [])
+  const referenceEntries = allIdeas
     .flatMap(idea => {
       const validUrls = [...new Set((idea.reference_urls ?? []).map(safeOutputUrl).filter(Boolean))];
-      return validUrls.map((url, idx) => {
-        let hostname = url;
-        try {
-          hostname = new URL(url).hostname.replace(/^www\./, '');
-        } catch { /* ignore */ }
-        return {
-          key: `${idea.id}-${idx}`,
-          url,
-          hostname,
-          idea,
-        };
-      });
+      return validUrls.map((url, idx) => ({ key: `${idea.id}-${idx}`, url, source: sourceLabel(url), idea }));
     })
     .filter(entry => !referencePlatformFilter || entry.idea.platform === referencePlatformFilter || entry.idea.additional_platforms?.includes(referencePlatformFilter as Idea['platform']))
     .sort((a, b) => compareBySortOrder(a.idea.business_unit_id, b.idea.business_unit_id, a.idea.title, b.idea.title));
+  const referenceGroups = [...new Set(referenceEntries.map(entry => entry.source))]
+    .map(source => ({ source, entries: referenceEntries.filter(entry => entry.source === source) }))
+    .sort((a, b) => b.entries.length - a.entries.length);
+
+  const openScriptFor = (idea: ListedIdea) => templateMap.get(getIdeaAttachedScript(idea.id));
+
+  const editFromDetail = (idea: ListedIdea) => {
+    setDetail(null);
+    setEditor(idea);
+    setNotice('');
+    requestAnimationFrame(() => document.getElementById('idea-list')?.scrollIntoView({ block: 'start' }));
+  };
+
+  const removeIdea = (idea: ListedIdea) => {
+    if (confirm(`Hapus ide "${idea.title}" dari Bank Ide?`)) {
+      setDetail(null);
+      removeIdeaMutation.mutate(idea.id);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -202,11 +253,11 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
           >
             <Lightbulb className="w-4 h-4" />
             <span>Ide Konten</span>
-            {query.data && query.data.length > 0 && (
+            {allIdeas.length > 0 && (
               <span className={`rounded-full px-1.5 py-0.5 text-xs font-bold ${
                 activeTab === 'ideas' ? 'bg-white/25 text-white' : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200'
               }`}>
-                {query.data.length}
+                {allIdeas.length}{query.hasNextPage ? '+' : ''}
               </span>
             )}
           </button>
@@ -315,16 +366,7 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
 
       {/* TAB 1: DAFTAR IDE KONTEN */}
       {activeTab === 'ideas' && (
-        <section className="space-y-4 rounded-3xl border border-slate-200/80 bg-white/95 p-4 sm:p-5 shadow-[0_4px_24px_-4px_rgba(15,23,42,0.04)] dark:border-slate-800/80 dark:bg-[#111622]/95" aria-labelledby="idea-bank-heading">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 id="idea-bank-heading" className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">Bank Ide &amp; Perencanaan Konten</h2>
-              <p className="mt-0.5 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                Kumpulkan ide konten, lampirkan naskah copywriting/skrip dari tabel Bank Copy, lalu jadikan tugas produksi untuk tim.
-              </p>
-            </div>
-          </div>
-
+        <section id="idea-list" className="space-y-3 rounded-3xl border border-slate-200/80 bg-white/95 p-3 sm:p-4 shadow-[0_4px_24px_-4px_rgba(15,23,42,0.04)] dark:border-slate-800/80 dark:bg-[#111622]/95" aria-label="Bank ide konten">
           {editor && canEdit && (
             <IdeaForm
               key={editor === 'new' ? `new-${initialScriptForIdea?.id ?? ''}` : editor.id}
@@ -339,166 +381,82 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
             />
           )}
 
-          <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/50">
-            <label className="min-w-[200px] flex-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Cari judul / catatan ide
-              <div className="relative mt-1">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  className={`${field} !pl-8`}
-                  placeholder="Ketik kata kunci ide…"
-                  value={searchIdea}
-                  onChange={e => setSearchIdea(e.target.value)}
-                />
-              </div>
-            </label>
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Antrean
-              <select className={`${field} mt-1`} value={queue} onChange={event => { setQueue(event.target.value); setPage(0); }}>
-                <option value="">Semua ide</option>
-                <Options values={ideaQueues} />
-              </select>
-            </label>
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Urutkan
-              <select className={`${field} mt-1`} value={sortBy} onChange={event => setSortBy(event.target.value as IdeaSortOrder)}>
-                <option value="newest">Terbaru</option>
-                <option value="unit_asc">Unit Bisnis (A → Z)</option>
-                <option value="unit_desc">Unit Bisnis (Z → A)</option>
-                <option value="title_asc">Judul (A → Z)</option>
-              </select>
-            </label>
-            <label className="inline-flex min-h-[38px] items-center gap-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input type="checkbox" checked={priority} onChange={event => { setPriority(event.target.checked); setPage(0); }} />
-              <span>Hanya ide prioritas</span>
-            </label>
+          {canEdit && !editor && (
+            <IdeaQuickAdd unit={unit} onSaved={title => {
+              setNotice(`"${title}" tersimpan di antrean Perlu ditinjau.`);
+              void client.invalidateQueries({ queryKey: ['creative', userId, 'ideas'] });
+            }} />
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[180px] flex-1">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                className={`${field} !pl-8`}
+                aria-label="Cari ide"
+                placeholder="Cari judul, catatan, atau tautan…"
+                value={searchIdea}
+                onChange={e => setSearchIdea(e.target.value)}
+              />
+            </div>
+            <select className={`${field} !w-auto`} aria-label="Kelompokkan ide" value={groupBy} onChange={event => { setGroupBy(event.target.value as IdeaGrouping); setActiveGroup(null); }}>
+              {GROUPINGS.map(key => <option key={key} value={key}>{key === 'none' ? ideaGroupings[key] : `Per ${ideaGroupings[key].toLowerCase()}`}</option>)}
+            </select>
+            <select className={`${field} !w-auto`} aria-label="Antrean ide" value={queue} onChange={event => setQueue(event.target.value)}>
+              <option value="">Semua antrean</option>
+              <Options values={ideaQueues} />
+            </select>
+            <select className={`${field} !w-auto`} aria-label="Urutkan ide" value={sortBy} onChange={event => setSortBy(event.target.value as IdeaSortOrder)}>
+              <option value="newest">Terbaru</option>
+              <option value="unit_asc">Unit Bisnis (A → Z)</option>
+              <option value="unit_desc">Unit Bisnis (Z → A)</option>
+              <option value="title_asc">Judul (A → Z)</option>
+            </select>
+            <button type="button" className={`${button} inline-flex items-center gap-1.5`} aria-pressed={priority} onClick={() => setPriority(current => !current)}>
+              <Star size={14} aria-hidden="true" className={priority ? 'fill-current text-amber-600' : ''} />Prioritas
+            </button>
+            <div className="inline-flex gap-1" role="group" aria-label="Tampilan daftar">
+              <button type="button" className={`${view === 'grid' ? primary : button} !px-2.5`} aria-pressed={view === 'grid'} aria-label="Tampilan galeri" onClick={() => setView('grid')}><LayoutGrid size={15} /></button>
+              <button type="button" className={`${view === 'list' ? primary : button} !px-2.5`} aria-pressed={view === 'list'} aria-label="Tampilan daftar ringkas" onClick={() => setView('list')}><List size={15} /></button>
+            </div>
           </div>
+
+          {groupBy !== 'none' && groups.length > 1 && (
+            <div className="flex gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Saring kelompok">
+              {[{ key: null, label: 'Semua', count: ideaRows.length }, ...groups.map(group => ({ key: group.key, label: group.label, count: group.items.length }))].map(chip => (
+                <button key={chip.key ?? '__all'} type="button" aria-pressed={selectedGroup === chip.key} onClick={() => setActiveGroup(chip.key)} className={`${selectedGroup === chip.key ? primary : button} shrink-0 !py-1 !text-xs`}>
+                  {chip.label} <span className="opacity-70">{chip.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           {query.isPending && <p role="status" className="text-sm text-slate-600">Memuat ide…</p>}
           {query.error && <p role="alert" className="text-sm text-red-700">Ide belum dapat dimuat: {errorText(query.error)}</p>}
-          {query.isSuccess && !ideaRows.length && <p className="rounded-xl border border-dashed border-slate-300 p-5 text-sm text-slate-600">Belum ada ide pada filter ini.</p>}
+          {removeIdeaMutation.isError && <p role="alert" className="text-sm text-red-700">Ide belum terhapus: {errorText(removeIdeaMutation.error)}</p>}
+          {query.isSuccess && !ideaRows.length && (
+            <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600 dark:border-white/15 dark:text-slate-400">
+              {searchIdea || queue || priority ? 'Tidak ada ide yang cocok dengan pencarian atau filter.' : 'Bank Ide masih kosong. Tempel tautan di atas untuk menyimpan ide pertama.'}
+            </p>
+          )}
 
-          <ul className="divide-y divide-slate-200">
-            {ideaRows.slice(0, PAGE_SIZE).map(idea => {
-              const attachedScriptId = getIdeaAttachedScript(idea.id);
-              const attachedScript = attachedScriptId ? templateMap.get(attachedScriptId) : undefined;
-              return (
-                <li key={idea.id} className="flex flex-wrap justify-between gap-3 py-4">
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <h3 className="break-words font-bold text-slate-900">{idea.title}</h3>
-                      {idea.prioritized && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">Prioritas</span>
-                      )}
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                        {idea.task ? 'Tugas: ' + taskStatuses[idea.task.status] : ideaQueues[idea.queue_state]}
-                      </span>
-                      {attachedScript && (
-                        <button
-                          type="button"
-                          onClick={() => setViewingTemplate(attachedScript)}
-                          title="Buka Mode Lihat Nyaman untuk naskah ini"
-                          className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 transition-colors dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
-                        >
-                          <FileText size={12} />
-                          <span>Naskah: {attachedScript.title}</span>
-                          <Eye size={11} className="ml-0.5 opacity-80" />
-                        </button>
-                      )}
-                    </div>
-                    {unit === 'all' && (
-                      <p className="text-xs font-medium text-slate-600">
-                        {units.data?.find(row => row.id === idea.business_unit_id)?.name ?? 'Unit belum ditetapkan'}
-                      </p>
-                    )}
-                    <p className="text-sm text-slate-600">
-                      Platform: {[idea.platform, ...(idea.additional_platforms ?? [])].map(platform => platforms[platform]).join(', ')}
-                    </p>
-                    {idea.brief && <p className="whitespace-pre-wrap break-words text-sm text-slate-800">{idea.brief}</p>}
-                    {attachedScript && (
-                      <details className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-white/10 dark:bg-white/[0.03]">
-                        <summary className="cursor-pointer font-bold text-indigo-700 dark:text-indigo-300">
-                          Lihat Lampiran Skrip ({copyFormats[attachedScript.format] ?? attachedScript.format} · {outputTypes[attachedScript.output_type] ?? attachedScript.output_type})
-                        </summary>
-                        <div className="mt-2.5 space-y-2">
-                          {attachedScript.description && (
-                            <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-xs text-amber-950 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200">
-                              <strong className="inline-flex items-center gap-1 font-bold text-amber-900 dark:text-amber-200">
-                                <Info className="w-3.5 h-3.5" /> Penjelasan Skrip:
-                              </strong>
-                              <p className="mt-0.5 whitespace-pre-wrap">{attachedScript.description}</p>
-                            </div>
-                          )}
-                          <div className="rounded-lg border border-slate-200 bg-white p-2.5 dark:border-white/10 dark:bg-[#0d1320]">
-                            <CopyRichTextContent content={attachedScript.body} className="text-xs text-slate-800 dark:text-slate-200" />
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => setViewingTemplate(attachedScript)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
-                            >
-                              <Eye size={12} />
-                              <span>Buka Mode Lihat Nyaman / Teleprompter</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => copyToClipboard(stripCopyRichText(attachedScript.body), `idea-tpl-${idea.id}`)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200"
-                            >
-                              <Copy size={12} />
-                              <span>{copiedId === `idea-tpl-${idea.id}` ? 'Tersalin!' : 'Salin Naskah'}</span>
-                            </button>
-                          </div>
-                        </div>
-                      </details>
-                    )}
-                    <ReferenceLinks urls={idea.reference_urls} />
-                  </div>
-                  {canEdit && (
-                    <div className="flex flex-wrap items-start gap-2">
-                      <button
-                        type="button"
-                        className={button}
-                        onClick={() => {
-                          setEditor(idea);
-                          setNotice('');
-                          document.getElementById('idea-bank-heading')?.scrollIntoView({ block: 'start' });
-                        }}
-                      >
-                        Edit ide
-                      </button>
-                      {!idea.task && idea.queue_state === 'ready' && (
-                        <button type="button" className={primary} onClick={() => onConvert(idea)}>
-                          Jadikan tugas
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className={`${button} !text-red-700 hover:!bg-red-50 inline-flex items-center gap-1`}
-                        title="Hapus ide ini"
-                        aria-label={`Hapus ${idea.title}`}
-                        onClick={() => {
-                          if (confirm(`Hapus ide "${idea.title}" dari Bank Ide?`)) {
-                            removeIdeaMutation.mutate(idea.id);
-                          }
-                        }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <IdeaGallery
+            groups={shownGroups}
+            view={view}
+            showHeadings={groupBy !== 'none'}
+            canEdit={canEdit}
+            unitName={idea => (unit === 'all' ? unitName(idea.business_unit_id) : undefined)}
+            hasScript={idea => Boolean(openScriptFor(idea))}
+            onOpen={setDetail}
+            onConvert={onConvert}
+          />
 
-          {(page > 0 || (query.data?.length ?? 0) > PAGE_SIZE) && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button className={button} disabled={page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</button>
-              <span className="text-sm">Halaman {page + 1}</span>
-              <button className={button} disabled={(query.data?.length ?? 0) <= PAGE_SIZE} onClick={() => setPage(page + 1)}>Berikutnya</button>
+          {query.hasNextPage && (
+            <div className="flex justify-center">
+              <button type="button" className={button} disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+                {query.isFetchingNextPage ? 'Memuat…' : 'Muat lebih banyak'}
+              </button>
             </div>
           )}
         </section>
@@ -838,83 +796,61 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
               <p className="mt-1 text-xs">Tambahkan tautan referensi saat membuat atau mengedit ide konten.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
-              <table className="creative-table w-full text-sm">
-                <thead>
-                  <tr>
-                    <th scope="col">Sumber &amp; Tautan Referensi</th>
-                    <th scope="col">Ide Terkait</th>
-                    <th scope="col">Platform</th>
-                    <th scope="col">Status Ide</th>
-                    <th scope="col" className="text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {referenceEntries.map(({ key, url, hostname, idea }) => (
-                    <tr key={key}>
-                      <td>
-                        <a
-                          href={url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 font-bold text-indigo-700 underline break-all dark:text-indigo-400"
-                        >
-                          <span>{hostname}</span>
-                          <ExternalLink size={13} className="shrink-0" />
-                        </a>
-                        <p className="mt-0.5 text-xs text-slate-500 truncate max-w-xs">{url}</p>
-                      </td>
-                      <td>
-                        <strong className="block text-slate-900">{idea.title}</strong>
-                        {idea.brief && <p className="text-xs text-slate-600 line-clamp-1 mt-0.5">{idea.brief}</p>}
-                      </td>
-                      <td>
-                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                          {[idea.platform, ...(idea.additional_platforms ?? [])].map(p => platforms[p]).join(', ')}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-200">
-                          {idea.task ? 'Tugas: ' + taskStatuses[idea.task.status] : ideaQueues[idea.queue_state]}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          <a
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`${button} !px-2.5 !py-1 !text-xs inline-flex items-center gap-1`}
-                          >
-                            <span>Buka</span>
-                            <ExternalLink size={12} />
-                          </a>
-                          <button
-                            type="button"
-                            className={`${button} !px-2.5 !py-1 !text-xs inline-flex items-center gap-1`}
-                            onClick={() => copyToClipboard(url, key)}
-                          >
-                            <Copy size={12} />
-                            <span>{copiedId === key ? 'Tersalin' : 'Salin URL'}</span>
+            referenceGroups.map(group => (
+              <section key={group.source} aria-label={group.source}>
+                <h3 className="mb-2.5 flex items-center gap-2 text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                  {group.source}
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-white/10 dark:text-slate-300">{group.entries.length}</span>
+                  <span className="h-px flex-1 bg-slate-200 dark:bg-white/10" />
+                </h3>
+                <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(156px,1fr))]">
+                  {group.entries.map(({ key, url, idea }) => (
+                    <li key={key} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white dark:border-white/10 dark:bg-white/[0.04]">
+                      <a href={url} target="_blank" rel="noopener noreferrer" className="block aspect-[4/5] overflow-hidden" aria-label={`Buka referensi ${idea.title}`}>
+                        <LinkThumb url={url} className="h-full w-full transition-transform duration-300 hover:scale-[1.03]" />
+                      </a>
+                      <div className="flex flex-1 flex-col gap-1.5 p-2.5">
+                        <button type="button" className="break-words text-left text-sm font-bold leading-snug text-slate-900 hover:underline dark:text-slate-100" onClick={() => setDetail(idea)}><span className="line-clamp-2">{idea.title}</span></button>
+                        <div className="mt-auto"><IdeaStatusChip idea={idea} /></div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <a href={url} target="_blank" rel="noopener noreferrer" className={`${button} !px-2.5 !py-1 !text-xs inline-flex items-center gap-1`}>Buka <ExternalLink size={12} aria-hidden="true" /></a>
+                          <button type="button" className={`${button} !px-2.5 !py-1 !text-xs inline-flex items-center gap-1`} onClick={() => copyToClipboard(url, key)}>
+                            <Copy size={12} aria-hidden="true" />{copiedId === key ? 'Tersalin' : 'Salin'}
                           </button>
-                          {canEdit && !idea.task && idea.queue_state === 'ready' && (
-                            <button
-                              type="button"
-                              className={`${primary} !px-2.5 !py-1 !text-xs`}
-                              onClick={() => onConvert(idea)}
-                            >
-                              Jadikan tugas
-                            </button>
-                          )}
                         </div>
-                      </td>
-                    </tr>
+                      </div>
+                    </li>
                   ))}
-                </tbody>
-              </table>
+                </ul>
+              </section>
+            ))
+          )}
+          {query.hasNextPage && (
+            <div className="flex justify-center">
+              <button type="button" className={button} disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+                {query.isFetchingNextPage ? 'Memuat…' : 'Muat lebih banyak'}
+              </button>
             </div>
           )}
         </section>
+      )}
+
+      {detailIdea && !viewingTemplate && (
+        <IdeaDetail
+          idea={detailIdea}
+          unitName={unitName(detailIdea.business_unit_id)}
+          script={openScriptFor(detailIdea)}
+          canEdit={canEdit}
+          position={Math.max(detailPosition, 0)}
+          total={detailPosition < 0 ? 1 : visibleIdeas.length}
+          onStep={delta => setDetail(visibleIdeas[detailPosition + delta] ?? detailIdea)}
+          onClose={() => setDetail(null)}
+          onPatched={patch => setDetail(current => (current ? { ...current, ...patch } : current))}
+          onEdit={() => { setActiveTab('ideas'); editFromDetail(detailIdea); }}
+          onDelete={() => removeIdea(detailIdea)}
+          onConvert={() => { setDetail(null); onConvert(detailIdea); }}
+          onViewScript={() => setViewingTemplate(openScriptFor(detailIdea) ?? null)}
+        />
       )}
 
       {viewingTemplate && (
@@ -923,11 +859,13 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
           onClose={() => setViewingTemplate(null)}
           onEdit={canEdit ? (tpl) => {
             setViewingTemplate(null);
+            setDetail(null);
             setActiveTab('scripts');
             setEditingTemplate(tpl);
           } : undefined}
           onUseForIdea={canEdit ? (tpl) => {
             setViewingTemplate(null);
+            setDetail(null);
             setInitialScriptForIdea(tpl);
             setEditor('new');
             setActiveTab('ideas');

@@ -13,7 +13,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { Article } from '../../types';
-import { optimizedImageUrl } from '../../utils/cloudinary';
+import { Thumb } from '../shared/Thumb';
 
 interface ArticleStickyHeaderProps {
   article: Article;
@@ -34,9 +34,9 @@ export const ArticleStickyHeader: React.FC<ArticleStickyHeaderProps> = ({
 }) => {
   return (
     <div className="paten-sticky-header sticky z-20 bg-white border-b border-slate-200 shadow-2xs">
-      <div className="px-3.5 py-2 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+      <div className="px-3.5 py-2 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
         {/* Left: Back button + Title & Status Badges */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
             onClick={onBack}
             className="p-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors border border-slate-200"
@@ -45,14 +45,10 @@ export const ArticleStickyHeader: React.FC<ArticleStickyHeaderProps> = ({
             <ArrowLeft className="w-3.5 h-3.5" />
           </button>
 
-          <img
-            src={optimizedImageUrl(article.mainImage, 32)}
-            alt={article.name}
-            className="w-8 h-8 rounded-lg object-cover border border-slate-200"
-          />
+          <Thumb src={article.mainImage} alt={article.name} width={40} className="w-9 h-9 shrink-0 rounded-lg border border-slate-200" />
 
-          <div>
-            <div className="flex items-center gap-1.5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
               <span className="font-mono font-bold text-[11px] text-[#087E79]">
                 {article.code}
               </span>
@@ -67,13 +63,14 @@ export const ArticleStickyHeader: React.FC<ArticleStickyHeaderProps> = ({
               )}
             </div>
 
-            <h1 className="font-extrabold text-xs text-slate-900 leading-tight">
+            <h1 className="truncate font-extrabold text-xs text-slate-900 leading-tight">
               {article.name}
             </h1>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl text-xs font-bold border border-slate-200 self-center sm:self-auto">
+        {/* Tab tampilan artikel; bisa digeser bila layar sempit */}
+        <div className="flex max-w-full items-center overflow-x-auto whitespace-nowrap bg-slate-100 p-1 rounded-xl text-xs font-bold border border-slate-200 self-center lg:self-auto">
           <button
             onClick={() => onSelectTab('brief')}
             className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all ${
@@ -131,13 +128,13 @@ export const ArticleStickyHeader: React.FC<ArticleStickyHeaderProps> = ({
         </div>
 
         {/* Right: Actions */}
-        <div className="hidden sm:flex items-center gap-2">
+        <div className="hidden xl:flex shrink-0 items-center gap-2 whitespace-nowrap">
           <button
             onClick={onRequestApproval}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-100 border border-[#087E79]/20 text-[#087E79] text-xs font-bold hover:bg-[#087E79] hover:text-white transition-all"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Minta Review / Approval</span>
+            <span>Minta Approval</span>
           </button>
         </div>
       </div>

@@ -54,6 +54,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const tasksBadge = menuBadges?.tasks ?? blockedTasksCount;
   const approvalsBadge = menuBadges?.approvals ?? pendingApprovalsCount;
   const calendarBadge = menuBadges?.calendar ?? 0;
+  // Halaman detail artikel tetap menyorot Pipeline sebagai induknya.
+  const currentTab = ['workspace', 'brief', 'detail'].includes(activeTab) ? 'pipeline' : activeTab;
+  const groupStart: Record<string, string> = { dashboard: 'Produk', tasks: 'Operasional', master: 'Data' };
 
   const menuItems = [
     {
@@ -133,11 +136,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </Link>}
         {menuItems.map((item) => {
           const Icon = item.icon;
-          const isActive = activeTab === item.id;
+          const isActive = currentTab === item.id;
+          const group = groupStart[item.id];
 
           return (
+            <React.Fragment key={item.id}>
+              {group && (isCollapsed
+                ? item.id !== 'dashboard' && <div className="mx-2 my-2 border-t border-slate-200" />
+                : <p className="px-3 pb-1 pt-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">{group}</p>)}
             <button
-              key={item.id}
+              type="button"
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectTab(item.id)}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all group relative ${
                 isActive
@@ -163,6 +172,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
               )}
             </button>
+            </React.Fragment>
           );
         })}
       </nav>

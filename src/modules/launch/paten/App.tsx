@@ -29,6 +29,7 @@ import { StorageService } from './services/storage';
 import { isAllBusinessUnits } from './services/businessUnits';
 import { uploadArticleMedia } from './services/media';
 import { compressImageForUpload } from './utils/cloudinary';
+import type { PendingPhoto } from './components/pipeline/QuickCreateModal';
 import { initOrRefreshSession } from './services/sessionManager';
 import { deriveArticleIndicators } from './utils/calculations';
 import { useLocation, useNavigate } from '@/app/router/simpleRouter';
@@ -128,6 +129,7 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
   const [showQuickCreateModal, setShowQuickCreateModal] = useState(false);
   const [showGlobalSearchModal, setShowGlobalSearchModal] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [pipelineView, setPipelineView] = useState<string>();
 
   // Persistence Data States
   const [articles, setArticles] = useState<Article[]>([]);
@@ -138,6 +140,8 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
   const [blockers, setBlockers] = useState<BlockerItem[]>([]);
   const [decisions, setDecisions] = useState<DecisionRequest[]>([]);
   const [updates, setUpdates] = useState<ProgressUpdate[]>([]);
+  const articlesRef = useRef(articles);
+  articlesRef.current = articles;
   const [approvals, setApprovals] = useState<ApprovalGate[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -184,8 +188,10 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
     return `/launch/app/${tab}`;
   };
 
-  const selectTab = (tab: PatenTab, articleId?: string) => {
+  const selectTab = (tab: PatenTab, articleId?: string, view?: string) => {
     const nextArticleId = articleId || selectedArticleId;
+    // Saringan bawaan Pipeline hanya berlaku untuk perpindahan ini.
+    setPipelineView(view);
     if (articleId) setSelectedArticleId(articleId);
     setActiveTab(tab);
     navigate(tabUrl(tab, nextArticleId));
@@ -278,7 +284,30 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
     void trackSave(StorageService.saveArticles(newArticles)).catch(() => setArticles(previous));
   };
 
-  const handleCreateArticle = (newArticle: Article) => {
+  // Foto artikel baru baru bisa diunggah setelah artikelnya ada di database.
+  const uploadPendingPhotos = async (articleId: string, photos: PendingPhoto[]) => {
+    const uploaded: Array<{ url: string; primary: boolean }> = [];
+    for (const photo of photos) {
+      const optimized = await compressImageForUpload(photo.file);
+      const media = await uploadArticleMedia(articleId, optimized, 'REFERENCE');
+      uploaded.push({ url: media.url, primary: photo.primary });
+    }
+    const current = articlesRef.current;
+    const next = current.map((article) => {
+      if (article.id !== articleId) return article;
+      const urls = uploaded.map((photo) => photo.url);
+      return {
+        ...article,
+        mainImage: uploaded.find((photo) => photo.primary)?.url || article.mainImage || urls[0],
+        galleryImages: [...(article.galleryImages || []), ...urls],
+        lastUpdated: new Date().toISOString(),
+      };
+    });
+    setArticles(next);
+    await StorageService.saveArticles(next);
+  };
+
+  const handleCreateArticle = (newArticle: Article, photos: PendingPhoto[] = []) => {
     if (!canCreate) {
       setSyncError('Anda tidak memiliki izin membuat artikel.');
       return;
@@ -287,7 +316,15 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
     const createdArticle = deriveArticleIndicators(newArticle);
     const updated = [createdArticle, ...articles];
     setArticles(updated);
-    void StorageService.saveArticles(updated).catch(() => setArticles(previous));
+    void StorageService.saveArticles(updated).then(
+      () => {
+        if (!photos.length) return;
+        void uploadPendingPhotos(createdArticle.id, photos).catch((reason) => setSyncError(
+          `Artikel tersimpan, tetapi foto gagal diunggah: ${reason instanceof Error ? reason.message : 'coba lagi dari Edit artikel.'}`,
+        ));
+      },
+      () => setArticles(previous),
+    );
     selectTab('workspace', createdArticle.id);
   };
 
@@ -670,7 +707,7 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
               onOpenArticle={(artId, initialTab) => {
                 selectTab(initialTab || 'workspace', artId);
               }}
-              onSelectTab={(tab) => selectTab(tab as PatenTab)}
+              onSelectTab={(tab, view) => selectTab(tab as PatenTab, undefined, view)}
               onOpenQuickCreate={handleOpenQuickCreate}
               canCreate={canCreate}
             />
@@ -679,6 +716,7 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
           {activeTab === 'pipeline' && (
             <ArticlePipelineView
               articles={filteredArticles}
+              initialSavedView={pipelineView}
               activeBusinessUnit={selectedUnit}
               onOpenArticle={(artId, initialTab) => {
                 selectTab(initialTab || 'workspace', artId);

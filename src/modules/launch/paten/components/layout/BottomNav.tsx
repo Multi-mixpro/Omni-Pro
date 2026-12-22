@@ -129,7 +129,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <button
           onClick={() => onSelectTab('pipeline')}
           className={`relative flex flex-col items-center justify-center py-1 px-2.5 rounded-lg transition-colors ${
-            activeTab === 'pipeline'
+            ['pipeline', 'workspace', 'brief', 'detail'].includes(activeTab)
               ? 'text-[#087E79] font-bold'
               : 'text-slate-400'
           }`}
@@ -178,7 +178,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         <button
           onClick={() => setShowMoreSheet(true)}
           className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-lg transition-colors relative ${
-            ['approvals', 'master', 'reports'].includes(activeTab)
+            ['approvals', 'master', 'reports', 'calendar', 'implementation'].includes(activeTab)
               ? 'text-[#087E79] font-bold'
               : 'text-slate-400'
           }`}
@@ -195,8 +195,13 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
       {/* More Sheet Modal */}
       {showMoreSheet && (
-        <div className="md:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex flex-col justify-end">
-          <div className="bg-white rounded-t-2xl p-4 border-t border-slate-200 shadow-2xl animate-in slide-in-from-bottom duration-200">
+        <div
+          className="paten-fade-in md:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex flex-col justify-end"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setShowMoreSheet(false);
+          }}
+        >
+          <div className="paten-sheet bg-white rounded-t-2xl p-4 border-t border-slate-200 shadow-2xl max-h-[85vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <div>
                 <h3 className="font-mono font-bold text-xs text-slate-900 uppercase">Menu & Business Unit</h3>

@@ -307,7 +307,7 @@ export const ArticleImplementationView: React.FC<ArticleImplementationViewProps>
   ];
 
   return (
-    <div className="max-w-6xl mx-auto p-2.5 sm:p-4 space-y-4 text-xs text-slate-900">
+    <div className="max-w-[1400px] mx-auto p-1 sm:p-2 space-y-4 text-xs text-slate-900">
       {/* Top Main Article Selector & Overview Banner */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

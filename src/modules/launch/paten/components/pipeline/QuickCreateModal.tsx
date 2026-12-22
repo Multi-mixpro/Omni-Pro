@@ -27,14 +27,20 @@ import { isCloudinaryUploadUrl, optimizedImageUrl } from '../../utils/cloudinary
 import { buildCategoryDefaultSizeChart } from '../../data/measurementFields';
 import { getColorHexFromName } from '../../utils/colorUtils';
 
+export interface PendingPhoto {
+  file: File;
+  primary: boolean;
+}
+
 interface QuickCreateModalProps {
   isOpen?: boolean;
   onClose: () => void;
   activeBusinessUnit?: BusinessUnit;
   materials?: MaterialMaster[];
   ownerName?: string;
-  onCreateArticle?: (article: Article) => void;
-  onCreate?: (article: Article) => void;
+  /** `photos` diunggah oleh pemanggil setelah artikel tersimpan. */
+  onCreateArticle?: (article: Article, photos?: PendingPhoto[]) => void;
+  onCreate?: (article: Article, photos?: PendingPhoto[]) => void;
   /** Bila diisi, modal berjalan dalam mode EDIT untuk artikel ini. */
   editArticle?: Article | null;
   onUpdateArticle?: (article: Article) => void;
@@ -107,7 +113,8 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
   // Form State: Step 2 - Photos (Max 8-10 Photos) & References (1+ Links)
   // Starts empty: real articles must not launch with unrelated stock photos
   // silently attached. Preset thumbnails below remain an opt-in convenience.
-  const [productPhotos, setProductPhotos] = useState<Array<{ id: string; url: string; label: string; isPrimary: boolean }>>(
+  // `file` terisi untuk foto yang belum diunggah (artikel baru); `url` berisi pratinjaunya.
+  const [productPhotos, setProductPhotos] = useState<Array<{ id: string; url: string; label: string; isPrimary: boolean; file?: File }>>(
     () => {
       if (!editArticle) return [];
       const gallery = editArticle.galleryImages?.length
@@ -387,8 +394,8 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
     setUploadError(null);
     try {
       for (const file of queue) {
-        if (!onUploadPhoto) throw new Error('Layanan unggah foto belum tersedia. Gunakan URL foto atau coba lagi nanti.');
-        const url = await onUploadPhoto(file);
+        // Artikel tersimpan diunggah langsung; artikel baru diunggah setelah dibuat.
+        const url = onUploadPhoto ? await onUploadPhoto(file) : URL.createObjectURL(file);
 
         if (!url) continue;
 
@@ -401,12 +408,13 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
               url,
               label: file.name.replace(/\.[^.]+$/, '').slice(0, 40) || 'Foto Produk',
               isPrimary: prev.length === 0,
+              file: onUploadPhoto ? undefined : file,
             },
           ];
         });
       }
       if (files.length > room) {
-        setNotice(`Hanya ${room} foto diunggah — batas maksimal ${MAX_PHOTOS} foto.`);
+        setNotice(`Hanya ${room} foto ditambahkan — batas maksimal ${MAX_PHOTOS} foto.`);
       }
     } catch (reason) {
       setUploadError(
@@ -497,8 +505,12 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
 
     // Tanpa foto: biarkan kosong. Jangan diam-diam memasang foto stok
     // yang tidak berhubungan dengan produk nyata.
-    const primaryPhoto = productPhotos.find((p) => p.isPrimary)?.url || productPhotos[0]?.url || '';
-    const galleryUrls = productPhotos.map((p) => p.url);
+    const primary = productPhotos.find((p) => p.isPrimary) || productPhotos[0];
+    const primaryPhoto = primary && !primary.file ? primary.url : '';
+    const galleryUrls = productPhotos.filter((p) => !p.file).map((p) => p.url);
+    const pendingPhotos: PendingPhoto[] = productPhotos.flatMap((p) =>
+      p.file ? [{ file: p.file, primary: p === primary }] : [],
+    );
 
     const validLinks = referenceLinks.filter((link) => link.trim() !== '');
 
@@ -624,7 +636,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
     };
 
     const handler = onCreateArticle || onCreate;
-    if (handler) handler(newArticle);
+    if (handler) handler(newArticle, pendingPhotos);
     onClose();
   };
 
