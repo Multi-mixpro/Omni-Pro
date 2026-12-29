@@ -20,6 +20,18 @@ export const monetizationGoals = {
 export type SyncStatus = 'never' | 'ok' | 'error' | 'manual';
 export type SyncSource = 'manual' | 'youtube_api' | 'youtube_rss' | 'meta_graph' | 'local_worker';
 
+export type SocialAccountSyncMeta = {
+  avatar_url?: string;
+  display_name?: string;
+  followers?: number | null;
+  recent_views?: number | null;
+  video_count?: number | null;
+  media_count?: number | null;
+  channel_title?: string;
+  username?: string;
+  bio?: string;
+};
+
 export type SocialAccount = {
   id: string;
   business_unit_id: string;
@@ -39,6 +51,7 @@ export type SocialAccount = {
   sync_status?: SyncStatus;
   sync_source?: SyncSource;
   sync_error?: string;
+  sync_meta?: SocialAccountSyncMeta | null;
 };
 
 export type Snapshot = {
@@ -87,7 +100,7 @@ export type TaskEvent = {
 const legacyAccountFields =
   'id,business_unit_id,platform,handle,profile_url,owner_id,is_active,updated_at,niche_pillar,voice_persona,daily_post_quota,account_stage,monetization_goal';
 const accountFieldsWithSync =
-  `${legacyAccountFields},external_account_id,last_synced_at,sync_status,sync_source,sync_error`;
+  `${legacyAccountFields},external_account_id,last_synced_at,sync_status,sync_source,sync_error,sync_meta`;
 
 function isMissingColumnError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -133,7 +146,7 @@ export async function accounts(
 }
 
 export async function saveAccount(
-  draft: Omit<SocialAccount, 'id' | 'updated_at' | 'last_synced_at' | 'sync_status' | 'sync_source' | 'sync_error'>,
+  draft: Omit<SocialAccount, 'id' | 'updated_at' | 'last_synced_at' | 'sync_status' | 'sync_source' | 'sync_error' | 'sync_meta'>,
   previous?: SocialAccount,
 ) {
   const exec = async (payload: Record<string, unknown>) => {

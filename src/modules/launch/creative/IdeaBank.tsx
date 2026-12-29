@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, Copy, Eye, ExternalLink, LayoutGrid, Lightbulb, Link2, List, Plus, RefreshCw, Search, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useWorkspaceUnits } from '../data/businessWorkspace';
 import { CopyRichTextContent, CopyScriptViewerModal, stripCopyRichText } from './CopyRichText';
@@ -92,6 +92,7 @@ export function IdeaBank({
   const [detail, setDetail] = useState<ListedIdea | null>(null);
   const [priority, setPriority] = useState(false);
   const [queue, setQueue] = useState('');
+  const [platformFilter, setPlatformFilter] = useState('');
   const [searchIdea, setSearchIdea] = useState('');
   const [editor, setEditor] = useState<Idea | 'new' | null>(null);
   const [initialScriptForIdea, setInitialScriptForIdea] = useState<CopyTemplate | undefined>(undefined);
@@ -109,6 +110,7 @@ export function IdeaBank({
     queryKey: ['creative', userId, 'ideas', unit, priority, queue],
     queryFn: ({ pageParam, signal }) => ideas(pageParam, priority, queue, signal, unit),
     initialPageParam: 0,
+    placeholderData: keepPreviousData,
     // Server mengembalikan satu baris lebih bila masih ada halaman berikutnya.
     getNextPageParam: (lastPage, pages) => (lastPage.length > PAGE_SIZE ? pages.length : undefined),
   });
@@ -187,11 +189,25 @@ export function IdeaBank({
 
   const ideaRows = allIdeas
     .filter(item => {
+      if (platformFilter) {
+        const matchesMain = item.platform === platformFilter;
+        const matchesExtra = item.additional_platforms?.includes(platformFilter as Idea['platform']);
+        if (!matchesMain && !matchesExtra) return false;
+      }
       if (!searchIdea.trim()) return true;
       const q = searchIdea.trim().toLowerCase();
       return [item.title, item.brief, ...(item.reference_urls ?? [])].some(text => text.toLowerCase().includes(q));
     })
     .sort((a, b) => compareBySortOrder(a.business_unit_id, b.business_unit_id, a.title, b.title));
+
+  const hasActiveIdeaFilters = Boolean(searchIdea.trim() || queue || priority || platformFilter || activeGroup);
+  const resetIdeaFilters = () => {
+    setSearchIdea('');
+    setQueue('');
+    setPriority(false);
+    setPlatformFilter('');
+    setActiveGroup(null);
+  };
 
   const unitName = (id?: string | null) =>
     id ? units.data?.find(row => row.id === id)?.name ?? 'Unit bisnis' : 'Unit belum ditetapkan';
@@ -438,15 +454,20 @@ export function IdeaBank({
                 aria-label="Cari ide"
                 placeholder="Cari judul, catatan, atau tautan…"
                 value={searchIdea}
-                onChange={e => setSearchIdea(e.target.value)}
+                onChange={e => { setSearchIdea(e.target.value); setActiveGroup(null); }}
               />
             </div>
+            <select className={`${field} !w-auto`} aria-label="Filter platform ide" value={platformFilter} onChange={event => { setPlatformFilter(event.target.value); setActiveGroup(null); }}>
+              <option value="">Semua platform</option>
+              <Options values={platforms} />
+            </select>
             <select className={`${field} !w-auto`} aria-label="Kelompokkan ide" value={groupBy} onChange={event => { setGroupBy(event.target.value as IdeaGrouping); setActiveGroup(null); }}>
               {GROUPINGS.map(key => <option key={key} value={key}>{key === 'none' ? ideaGroupings[key] : `Per ${ideaGroupings[key].toLowerCase()}`}</option>)}
             </select>
-            <select className={`${field} !w-auto`} aria-label="Antrean ide" value={queue} onChange={event => setQueue(event.target.value)}>
+            <select className={`${field} !w-auto`} aria-label="Antrean ide" value={queue} onChange={event => { setQueue(event.target.value); setActiveGroup(null); }}>
               <option value="">Semua antrean</option>
               <Options values={ideaQueues} />
+              <option value="task">Sudah jadi tugas</option>
             </select>
             <select className={`${field} !w-auto`} aria-label="Urutkan ide" value={sortBy} onChange={event => setSortBy(event.target.value as IdeaSortOrder)}>
               <option value="newest">Terbaru</option>
@@ -454,9 +475,14 @@ export function IdeaBank({
               <option value="unit_desc">Unit Bisnis (Z → A)</option>
               <option value="title_asc">Judul (A → Z)</option>
             </select>
-            <button type="button" className={`${button} inline-flex items-center gap-1.5`} aria-pressed={priority} onClick={() => setPriority(current => !current)}>
-              <Star size={14} aria-hidden="true" className={priority ? 'fill-current text-amber-600' : ''} />Prioritas
+            <button type="button" className={`${priority ? primary : button} inline-flex items-center gap-1.5`} aria-pressed={priority} onClick={() => { setPriority(current => !current); setActiveGroup(null); }}>
+              <Star size={14} aria-hidden="true" className={priority ? 'fill-current' : ''} />Prioritas
             </button>
+            {hasActiveIdeaFilters && (
+              <button type="button" className={`${button} !text-xs`} onClick={resetIdeaFilters}>
+                Reset filter
+              </button>
+            )}
             <div className="inline-flex gap-1" role="group" aria-label="Tampilan daftar">
               <button type="button" className={`${view === 'grid' ? primary : button} !px-2.5`} aria-pressed={view === 'grid'} aria-label="Tampilan galeri" onClick={() => setView('grid')}><LayoutGrid size={15} /></button>
               <button type="button" className={`${view === 'list' ? primary : button} !px-2.5`} aria-pressed={view === 'list'} aria-label="Tampilan daftar ringkas" onClick={() => setView('list')}><List size={15} /></button>

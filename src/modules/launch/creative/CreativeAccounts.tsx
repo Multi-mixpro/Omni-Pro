@@ -220,10 +220,10 @@ function AccountHistory({
           )}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {canEdit && (account.platform === 'youtube' || account.platform === 'instagram') && (
+          {canEdit && ['youtube', 'instagram', 'tiktok', 'threads', 'x', 'facebook'].includes(account.platform) && (
             <button type="button" className={`${button} !text-xs`} disabled={syncing} onClick={onSyncOne}>
               <RefreshCw size={12} className={syncing ? 'animate-spin' : ''} />
-              {syncing ? 'Menyinkronkan…' : 'Sync Akun Ini'}
+              {syncing ? 'Menyinkronkan…' : 'Sync Profil & Metrik'}
             </button>
           )}
           {canEdit && mode === 'metrics' && (
@@ -838,9 +838,12 @@ export function CreativeAccounts({
             key={row?.id ?? 'new'}
             title={row ? 'Edit akun kanal' : 'Akun kanal baru (Auto-Deteksi Link Profil)'}
             onCancel={() => setEditor(null)}
-            onSaved={() => {
+            onSaved={(savedId) => {
               setEditor(null);
               void client.invalidateQueries({ queryKey: ['creative', userId, 'accounts'] });
+              if (savedId) {
+                syncMutation.mutate(savedId);
+              }
             }}
             onSave={(data) => {
               const input = value(data, 'url');
@@ -1045,6 +1048,18 @@ export function CreativeAccounts({
                       </td>
                       <td className="text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
+                          {canEdit && (
+                            <button
+                              type="button"
+                              title="Sync foto profil & follower"
+                              aria-label={`Sync ${item.handle}`}
+                              disabled={syncMutation.isPending}
+                              className={`${button} !px-2 !py-1 !text-xs`}
+                              onClick={() => syncMutation.mutate(item.id)}
+                            >
+                              <RefreshCw size={12} className={syncMutation.isPending ? 'animate-spin' : ''} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             className={`${selected === item.id ? primary : button} !px-2.5 !py-1 !text-xs`}

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { extractMediaId, extractYouTubeChannelRef, parseYouTubeRssXml } from './socialSync';
+import {
+  extractMediaId,
+  extractPublicProfileFromHtml,
+  extractYouTubeChannelRef,
+  parseCompactCount,
+  parseYouTubeRssXml,
+} from './socialSync';
 
 describe('socialSync pure helpers', () => {
   it('extracts canonical media IDs across YouTube, TikTok, and Instagram', () => {
@@ -64,6 +70,25 @@ describe('socialSync pure helpers', () => {
       title: 'Kisah Rahasia & Bakso Ujo',
       views: 125000,
       likes: 450,
+    });
+  });
+
+  it('parses compact follower numbers and public OG profile HTML (avatar + followers)', () => {
+    expect(parseCompactCount('12.5K')).toBe(12500);
+    expect(parseCompactCount('45,2 rb')).toBe(45200);
+    expect(parseCompactCount('1.2M')).toBe(1200000);
+    expect(parseCompactCount('1,234')).toBe(1234);
+
+    const igHtml = `<html><head>
+      <meta property="og:title" content="Bakso Ujo Bogor (@baksoujobogor) • Instagram photos and videos" />
+      <meta property="og:image" content="https://cdn.example.net/avatar.jpg" />
+      <meta property="og:description" content="18.4K Followers, 120 Following, 340 Posts - See Instagram photos" />
+    </head></html>`;
+
+    expect(extractPublicProfileFromHtml('instagram', igHtml)).toMatchObject({
+      avatarUrl: 'https://cdn.example.net/avatar.jpg',
+      displayName: 'Bakso Ujo Bogor',
+      followers: 18400,
     });
   });
 });

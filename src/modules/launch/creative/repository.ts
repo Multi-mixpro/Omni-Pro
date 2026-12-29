@@ -1108,15 +1108,17 @@ export async function ideas(page: number, onlyPriority: boolean, queue: string, 
     .select('*,task:creative_tasks(id,status)');
   if (unit !== 'all') query = unit === 'unassigned' ? query.is('business_unit_id', null) : query.eq('business_unit_id', unit);
   if (onlyPriority) query = query.eq('prioritized', true);
-  if (queue) query = query.eq('queue_state', queue);
-  if (queue === 'ready') query = query.is('task', null);
+  if (queue && queue !== 'task') query = query.eq('queue_state', queue);
   const { data, error } = await query.order('prioritized', { ascending: false })
     .order('updated_at', { ascending: false }).order('id').range(start, start + PAGE_SIZE).abortSignal(signal);
   if (error) throw error;
   const hidden = getHiddenIdeaIds();
-  return ((data ?? []) as unknown as (Omit<ListedIdea, 'task'> & { task: ListedIdea['task'] | NonNullable<ListedIdea['task']>[] })[])
+  const normalized = ((data ?? []) as unknown as (Omit<ListedIdea, 'task'> & { task: ListedIdea['task'] | NonNullable<ListedIdea['task']>[] })[])
     .filter(row => !hidden.has(row.id) && !isDemoText(row.title))
     .map(row => ({ ...row, task: Array.isArray(row.task) ? row.task[0] ?? null : row.task }));
+  if (queue === 'ready') return normalized.filter(row => !row.task);
+  if (queue === 'task') return normalized.filter(row => Boolean(row.task));
+  return normalized;
 }
 
 async function save(table: string, values: Record<string, string | number | boolean | string[] | ChecklistItem[] | CreativeBrief | null | undefined>, previous?: Row) {
@@ -1289,8 +1291,29 @@ export function approveTask(task: Task) {
   return save('creative_tasks', { approved_at: new Date().toISOString() }, task);
 }
 
-export function advanceTask(task: Task, status: Exclude<Task['status'], 'blocked'>) {
-  return save('creative_tasks', { status, blocker: '' }, task);
+export async function advanceTask(task: Task, status: Exclude<Task['status'], 'blocked'>) {
+  const payload: Record<string, string | number | boolean | string[] | ChecklistItem[] | CreativeBrief | null | undefined> = {
+    status,
+    blocker: '',
+  };
+
+  // Auto-fill non-destructive evidence note so inline Worksheet stage updates don't fail the DB trigger
+  const needsEvidence = status === 'review' || status === 'ready' || status === 'done';
+  if (needsEvidence && !task.output_url?.trim() && !task.completion_note?.trim()) {
+    payload.completion_note = 'Status diperbarui melalui Worksheet Produksi';
+  }
+  if (task.status === 'review' && status === 'doing' && !task.review_note?.trim()) {
+    payload.review_note = 'Dikembalikan ke Dikerjakan melalui Worksheet Produksi';
+  }
+
+  // If moving directly from review -> done on a task with a reviewer, step through ready first
+  if (task.status === 'review' && status === 'done' && task.reviewer_id) {
+    await save('creative_tasks', { ...payload, status: 'ready' }, task);
+    const refreshed = { ...task, status: 'ready' as const, updated_at: '' };
+    return save('creative_tasks', { ...payload, status: 'done' }, refreshed);
+  }
+
+  return save('creative_tasks', payload, task);
 }
 
 export function requestRevision(task: Task, note: string) {

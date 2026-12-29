@@ -76,7 +76,11 @@ describe('creative repository', () => {
     chain.maybeSingle.mockResolvedValue({ data: null, error: null });
     const previous: Task = { ...draft, id: 'task-id', updated_at: '2026-11-05T08:00:00.000001+00:00' };
     await expect(advanceTask(previous, 'ready')).rejects.toThrow(/diubah pengguna lain/);
-    expect(chain.update).toHaveBeenCalledWith({ status: 'ready', blocker: '' });
+    expect(chain.update).toHaveBeenCalledWith({
+      status: 'ready',
+      blocker: '',
+      completion_note: 'Status diperbarui melalui Worksheet Produksi',
+    });
     expect(chain.eq).toHaveBeenCalledWith('id', previous.id);
     expect(chain.eq).toHaveBeenCalledWith('updated_at', previous.updated_at);
   });
@@ -109,11 +113,17 @@ describe('creative repository', () => {
   });
 
   it('does not offer already assigned ideas in the ready queue', async () => {
-    chain.abortSignal.mockResolvedValue({ data: [], error: null });
-    await ideas(0, true, 'ready', new AbortController().signal);
+    chain.abortSignal.mockResolvedValue({
+      data: [
+        { id: 'idea-free', title: 'Ide Siap', queue_state: 'ready', prioritized: true, task: null },
+        { id: 'idea-used', title: 'Ide Sudah Tugas', queue_state: 'ready', prioritized: true, task: { id: 't1', status: 'todo' } },
+      ],
+      error: null,
+    });
+    const rows = await ideas(0, true, 'ready', new AbortController().signal);
     expect(chain.eq).toHaveBeenCalledWith('prioritized', true);
     expect(chain.eq).toHaveBeenCalledWith('queue_state', 'ready');
-    expect(chain.is).toHaveBeenCalledWith('task', null);
+    expect(rows.map((r) => r.id)).toEqual(['idea-free']);
   });
 
   it('applies unit and workstream before paginating tasks', async () => {

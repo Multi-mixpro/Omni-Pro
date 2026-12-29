@@ -1686,6 +1686,26 @@ export default function CreativeWorkspace({
                 </div>
 
                 {/* Task Content: Skeleton / Empty / Sheet / Board / Cards */}
+                {quickUpdate.isError && (
+                  <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200"
+                  >
+                    <span>Gagal mengubah status: {errorText(quickUpdate.error)}</span>
+                    {quickUpdate.variables?.task && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailId(quickUpdate.variables!.task.id);
+                          quickUpdate.reset();
+                        }}
+                        className="rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-800"
+                      >
+                        Buka Detail &amp; Lengkapi
+                      </button>
+                    )}
+                  </div>
+                )}
                 {visibleQuery.isPending ? (
                   taskView === 'board' ? <BoardSkeleton /> : <TableSkeleton rows={7} />
                 ) : taskGroups.every((g) => !g.total) ? (
