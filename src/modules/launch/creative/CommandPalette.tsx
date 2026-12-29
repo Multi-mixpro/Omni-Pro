@@ -82,7 +82,7 @@ export function CommandPalette({
         list.push({
           key: 'action:task',
           section: 'Aksi Cepat',
-          label: 'Buat Tugas Produksi Baru',
+          label: 'Buat Tugas Produksi Konten Baru',
           icon: 'plus',
           run: () => { onClose(); onCreateTask(); },
         });
@@ -94,6 +94,8 @@ export function CommandPalette({
           run: () => { onClose(); onCreateRoutine(); },
         });
       }
+    }
+    if (!q || 'ganti tema mode gelap terang dark light theme'.includes(q)) {
       list.push({
         key: 'action:theme',
         section: 'Aksi Cepat',

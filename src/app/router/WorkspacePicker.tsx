@@ -9,8 +9,8 @@ import { useWorkspaceNotifications } from '@/modules/launch/notifications/useWor
 import { UNASSIGNED_BUSINESS_UNIT } from '@/modules/launch/paten/services/businessUnits';
 
 const workspaces = [
-  { id: 'launch' as const, to: '/launch/app/today', title: 'Launching Artikel', description: 'Kelola pipeline artikel, sampel, produksi, dan kesiapan peluncuran.', icon: Rocket, color: 'bg-sky-100 text-sky-800' },
-  { id: 'creative' as const, to: '/launch/app/creative', title: 'Creative Dashboard', description: 'Simpan ide dan referensi, susun tugas konten, dan pantau kampanye promo.', icon: Megaphone, color: 'bg-teal-100 text-teal-800' },
+  { id: 'launch' as const, to: '/launch/app/today', title: 'PATEN · Product Launch', description: 'Kelola R&D artikel garment, colorway, size chart, pola, HPP, sampel, dan produksi pabrik.', icon: Rocket, color: 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200' },
+  { id: 'creative' as const, to: '/launch/app/creative', title: 'Creative Hub', description: 'Kelola bank ide viral, naskah, jadwal konten, multi-akun IG/TikTok/YT, dan AI render.', icon: Megaphone, color: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200' },
 ];
 
 export function WorkspacePicker({ name, userId, jobTitle, permissions }: {
@@ -31,10 +31,22 @@ export function WorkspacePicker({ name, userId, jobTitle, permissions }: {
         <div className="flex flex-wrap items-center gap-2">
           <NotificationBell
             items={notif.items}
+            activeAlarms={notif.activeAlarms}
+            snoozedAlarms={notif.snoozedAlarms}
             countsByCategory={notif.countsByCategory}
+            countsBySeverity={notif.countsBySeverity}
             isUnread={notif.isUnread}
             onMarkAsRead={notif.markAsRead}
             onMarkAllAsRead={notif.markAllAsRead}
+            onSnooze={notif.snoozeItem}
+            onUnsnoozeAll={notif.unsnoozeAll}
+            onDismiss={notif.dismissItem}
+            alarmPrefs={notif.alarmPrefs}
+            onUpdateAlarmPrefs={notif.updateAlarmPrefs}
+            browserPermission={notif.browserPermission}
+            onRequestBrowserPermission={notif.requestBrowserPermission}
+            onTestAlarmSound={notif.testAlarmSound}
+            canEscalate={isAdmin}
             onRefresh={() => void notif.refetch()}
             onSelectNotification={item => {
               if (item.workspace === 'creative') {

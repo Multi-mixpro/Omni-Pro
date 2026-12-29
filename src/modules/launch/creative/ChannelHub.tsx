@@ -173,15 +173,15 @@ export function ChannelHub({ userId, unit, scope, today, canEdit, campaigns, mem
     {notice && <p role="status" className="text-sm font-medium text-indigo-700 dark:text-indigo-300">{notice}</p>}
     {!!overview?.length && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Laporan per platform">
       {overview.map(item => <article key={item.platform} className={panel}>
-        <h3 className="font-semibold">{channelPlatforms[item.platform]}</h3>
-        <p className={'mt-1 text-sm ' + (Number(item.spent) > Number(item.budget) ? 'font-semibold text-rose-800' : '')}>
+        <h3 className="font-semibold text-slate-900 dark:text-white">{channelPlatforms[item.platform]}</h3>
+        <p className={'mt-1 text-sm ' + (Number(item.spent) > Number(item.budget) ? 'font-semibold text-rose-800 dark:text-rose-300' : 'text-slate-700 dark:text-slate-200')}>
           Belanja {rupiah.format(item.spent)} / {rupiah.format(item.budget)}{Number(item.spent) > Number(item.budget) ? ' · Melebihi anggaran' : ''}
         </p>
-        <p className="text-sm text-slate-600">{item.evaluated} dievaluasi · {item.pending_review} perlu review hingga 7 hari ke depan</p>
-        {item.overdue > 0 && <p className="text-sm font-semibold text-rose-700">{item.overdue} lewat deadline</p>}
+        <p className="text-sm text-slate-600 dark:text-slate-400">{item.evaluated} dievaluasi · {item.pending_review} perlu review hingga 7 hari ke depan</p>
+        {item.overdue > 0 && <p className="text-sm font-semibold text-rose-700 dark:text-rose-300">{item.overdue} lewat deadline</p>}
       </article>)}
     </div>}
-    <p className="text-xs text-slate-600">Ringkasan memakai seluruh lingkup kampanye terpilih. Anggaran kanal dicatat terpisah dari anggaran kampanye.</p>
+    <p className="text-xs text-slate-600 dark:text-slate-400">Ringkasan memakai seluruh lingkup kampanye terpilih. Anggaran kanal dicatat terpisah dari anggaran kampanye.</p>
     <div className={panel + ' space-y-3'}>
       {activation && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50 p-3 text-sm dark:bg-indigo-500/15 dark:text-indigo-200">
         <span>Aktivasi dipilih dari agenda</span><button className={button} onClick={() => { setActivation(undefined); setPage(0); }}>Tampilkan semua aktivasi</button>
@@ -192,17 +192,17 @@ export function ChannelHub({ userId, unit, scope, today, canEdit, campaigns, mem
           <option value="">Semua aktivasi</option><option value="open">Belum selesai dievaluasi</option><option value="overdue">Evaluasi terlambat</option><option value="evaluated">Sudah dievaluasi</option>
         </select>
       </div>
-      {query.isPending && <p role="status" className="text-sm">Memuat aktivasi…</p>}
-      {query.isError && <p role="alert" className="text-sm text-red-700">{errorText(query.error)}</p>}
-      {query.isSuccess && !query.data.length && <p className="text-sm text-slate-600">Tidak ada aktivasi pada filter ini.</p>}
-      <ul className="divide-y divide-slate-200">
+      {query.isPending && <p role="status" className="text-sm text-slate-600 dark:text-slate-400">Memuat aktivasi…</p>}
+      {query.isError && <p role="alert" className="text-sm text-red-700 dark:text-rose-300">{errorText(query.error)}</p>}
+      {query.isSuccess && !query.data.length && <p className="text-sm text-slate-600 dark:text-slate-400">Tidak ada aktivasi pada filter ini.</p>}
+      <ul className="divide-y divide-slate-200 dark:divide-slate-800">
         {query.data?.slice(0, PAGE_SIZE).map(row => {
           const overdue = row.review_on < today && !['evaluated', 'cancelled'].includes(row.status);
           return <li key={row.id} className="flex flex-wrap justify-between gap-3 py-3">
             <div className="min-w-0 flex-1 space-y-1">
-              <h3 className="break-words font-semibold">{row.name}</h3>
-              <p className="text-sm text-slate-600">{row.campaign?.name} · {channelPlatforms[row.platform]}{row.account?.handle || row.channel_name ? ' · ' + (row.account?.handle ?? row.channel_name) : ''} · {row.distribution === 'paid' ? 'Berbayar' : 'Organik'}</p>
-              <p className={'text-sm ' + (overdue ? 'font-semibold text-rose-700' : 'text-slate-700')}>{channelStatus[row.status]} · Evaluasi {date(row.review_on)}{overdue ? ' (terlambat)' : ''} · {members.find(member => member.id === row.assignee_id)?.full_name ?? 'Belum ada PIC'}</p>
+              <h3 className="break-words font-semibold text-slate-900 dark:text-white">{row.name}</h3>
+              <p className="text-sm text-slate-600 dark:text-slate-400">{row.campaign?.name} · {channelPlatforms[row.platform]}{row.account?.handle || row.channel_name ? ' · ' + (row.account?.handle ?? row.channel_name) : ''} · {row.distribution === 'paid' ? 'Berbayar' : 'Organik'}</p>
+              <p className={'text-sm ' + (overdue ? 'font-semibold text-rose-700 dark:text-rose-300' : 'text-slate-700 dark:text-slate-300')}>{channelStatus[row.status]} · Evaluasi {date(row.review_on)}{overdue ? ' (terlambat)' : ''} · {members.find(member => member.id === row.assignee_id)?.full_name ?? 'Belum ada PIC'}</p>
               <p className="text-sm">{metrics[row.metric]}: {number.format(row.actual_result)} / {number.format(row.target_result)}{row.target_result ? ' (' + Math.round(row.actual_result * 100 / row.target_result) + '%)' : ''}</p>
               {row.distribution === 'paid' && <p className="text-sm">Belanja {rupiah.format(row.spent_idr)} / {rupiah.format(row.budget_idr)}{row.actual_result > 0 ? ' · ' + rupiah.format(row.spent_idr / row.actual_result) + ' per hasil' : ''}</p>}
               {row.decision && <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{decisions[row.decision]}</p>}

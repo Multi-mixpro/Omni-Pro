@@ -2,7 +2,7 @@
  * Product Launch OS 3.0 - Top Navigation Bar
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Search,
   Plus,
@@ -67,6 +67,9 @@ interface NavbarProps {
   onRequestBrowserPermission?: () => Promise<NotificationPermission>;
   onTestAlarmSound?: () => void;
   canEscalate?: boolean;
+  workspaceScope?: 'launch' | 'creative' | 'all';
+  onChangeWorkspaceScope?: (scope: 'launch' | 'creative' | 'all') => void;
+  canViewAllWorkspaces?: boolean;
   onSelectNotification?: (item: NotificationItem) => void;
   onRefreshNotifications?: () => void;
 }
@@ -146,12 +149,40 @@ export const Navbar: React.FC<NavbarProps> = ({
   onRequestBrowserPermission,
   onTestAlarmSound,
   canEscalate = false,
+  workspaceScope,
+  onChangeWorkspaceScope,
+  canViewAllWorkspaces = false,
   onSelectNotification = () => {},
   onRefreshNotifications,
 }) => {
   const [showBuDropdown, setShowBuDropdown] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showTeamDropdown, setShowTeamDropdown] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!showBuDropdown && !showProfileMenu && !showTeamDropdown) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(event.target as Node)) {
+        setShowBuDropdown(false);
+        setShowProfileMenu(false);
+        setShowTeamDropdown(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowBuDropdown(false);
+        setShowProfileMenu(false);
+        setShowTeamDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showBuDropdown, showProfileMenu, showTeamDropdown]);
 
   const { members: teamMembers, onlineCount, onOpen: onOpenTeam } = useTeamActivity(currentUser?.id);
 
@@ -171,7 +202,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="paten-navbar fixed z-30 px-3.5 flex items-center justify-between transition-colors">
+    <header ref={headerRef} className="paten-navbar fixed z-30 px-3.5 flex items-center justify-between transition-colors">
       {/* Left Area: Logo & Business Unit Switcher */}
       <div className="flex items-center gap-2.5">
         <button
@@ -276,6 +307,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               const willOpen = !showTeamDropdown;
               setShowTeamDropdown(willOpen);
               if (willOpen) onOpenTeam();
+              setShowBuDropdown(false);
               setShowProfileMenu(false);
             }}
             className="relative flex items-center gap-1.5 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 transition-colors"
@@ -290,7 +322,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           {showTeamDropdown && (
-            <div className="absolute top-full right-0 mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-xl z-50 p-3">
+            <div className="absolute top-full right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white border border-slate-200 rounded-xl shadow-xl z-50 p-3 dark:bg-[#111827] dark:border-slate-800">
               <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
                 <h3 className="font-bold text-xs text-slate-900 font-mono">
                   TIM ({teamMembers.length})
@@ -332,6 +364,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           onRequestBrowserPermission={onRequestBrowserPermission}
           onTestAlarmSound={onTestAlarmSound}
           canEscalate={canEscalate}
+          workspaceScope={workspaceScope}
+          onChangeWorkspaceScope={onChangeWorkspaceScope}
+          canViewAllWorkspaces={canViewAllWorkspaces}
+          currentWorkspace="launch"
           onSelectNotification={onSelectNotification}
           onRefresh={onRefreshNotifications}
         />
@@ -353,6 +389,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => {
               setShowProfileMenu(value => !value);
+              setShowBuDropdown(false);
               setShowTeamDropdown(false);
             }}
             className="flex items-center gap-2 rounded-xl px-1.5 py-1 hover:bg-slate-100 transition-colors"

@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { unitSectors, useWorkspaceUnits } from '../data/businessWorkspace';
 import { ContentThemePicker } from './ContentThemePicker';
+import { ArticleReferencePicker } from './ArticleReferencePicker';
 import {
   CopyRichTextContent,
   CopyRichTextEditor,
@@ -143,11 +144,12 @@ export type TaskPresetSeed = {
   brief?: string;
 };
 
-export function TaskForm({ task, sourceIdea, initialPreset, campaignId, campaignList, defaultUnit, members, onCancel, onSaved }: Common & {
-  task?: Task; sourceIdea?: Idea; initialPreset?: TaskPresetSeed; campaignId: string | null; campaignList: Campaign[]; defaultUnit?: string;
+export function TaskForm({ task, sourceIdea, initialPreset, initialRefArticleId, campaignId, campaignList, defaultUnit, members, onCancel, onSaved }: Common & {
+  task?: Task; sourceIdea?: Idea; initialPreset?: TaskPresetSeed; initialRefArticleId?: string; campaignId: string | null; campaignList: Campaign[]; defaultUnit?: string;
 }) {
   const [status, setStatus] = useState(task?.status ?? 'todo');
   const [selectedCampaign, setSelectedCampaign] = useState(task ? task.campaign_id ?? '' : campaignId ?? '');
+  const [refArticleId, setRefArticleId] = useState(task?.ref_article_id ?? sourceIdea?.ref_article_id ?? initialRefArticleId ?? '');
   const [platform, setPlatform] = useState<Task['platform']>(task?.platform ?? sourceIdea?.platform ?? initialPreset?.platform ?? 'internal');
   const [outputType, setOutputType] = useState<Task['output_type']>(task ? (task.output_type ?? 'video') : (initialPreset?.output_type ?? 'video'));
   const [contentTheme, setContentTheme] = useState(task?.content_theme ?? sourceIdea?.content_theme ?? '');
@@ -244,6 +246,7 @@ export function TaskForm({ task, sourceIdea, initialPreset, campaignId, campaign
         due_on: isOnce ? (value(data, 'due') || null) : (task?.due_on ?? null),
         publish_on: isOnce ? (value(data, 'publish') || null) : (task?.publish_on ?? null),
         output_url: output, blocker: status === 'blocked' ? blocker : '',
+        ref_article_id: refArticleId || null,
         business_unit_id: selectedCampaign ? task?.business_unit_id ?? null : value(data, 'businessUnit') || null,
         workstream: value(data, 'workstream') as Task['workstream'],
       }, task, selectedIdeaId || sourceIdea?.id);
@@ -267,7 +270,7 @@ export function TaskForm({ task, sourceIdea, initialPreset, campaignId, campaign
     {/* POLA PRODUKSI TUGAS: SEKALI BUAT vs KONTEN RUTINITAS */}
     <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3 space-y-2.5 text-sm dark:border-indigo-500/20 dark:bg-indigo-500/5">
       <div>
-        <strong className="block text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">Pola Tugas</strong>
+        <strong className="block text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">Jadwal Tugas</strong>
         <span className="text-xs text-slate-600 dark:text-slate-400">
           Pilih Sekali Buat (pakai tanggal deadline) atau Rutin Berulang (pakai frekuensi harian/mingguan tanpa tanggal kalender tunggal).
         </span>
@@ -341,6 +344,17 @@ export function TaskForm({ task, sourceIdea, initialPreset, campaignId, campaign
         </details>
       )}
     </div>
+
+    {/* REFERENSI ARTIKEL PATEN (OPSIONAL — PULL ON DEMAND) */}
+    <ArticleReferencePicker
+      value={refArticleId}
+      onChange={setRefArticleId}
+      unitId={defaultUnit}
+      canOpenPaten
+      onCopyToBrief={snippet => {
+        setBriefText(prev => prev.trim() ? `${prev.trim()}\n\n${snippet}` : snippet);
+      }}
+    />
 
     {/* LAMPIRAN REFERENSI DARI BANK IDE */}
     <div className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 text-sm dark:border-white/10 dark:bg-white/[0.02]">
@@ -677,6 +691,7 @@ export function IdeaForm({ idea, defaultUnit, initialTemplate, onCancel, onSaved
     idea ? [idea.platform, ...new Set(idea.additional_platforms ?? [])] : initialTemplate?.platform ? [initialTemplate.platform] : ['internal'],
   );
   const [contentTheme, setContentTheme] = useState(idea?.content_theme ?? '');
+  const [refArticleId, setRefArticleId] = useState(idea?.ref_article_id ?? '');
   const [attachedScriptId, setAttachedScriptId] = useState<string>(() => idea ? getIdeaAttachedScript(idea.id) : initialTemplate?.id ?? '');
   const [briefText, setBriefText] = useState<string>(() => {
     if (idea?.brief) return idea.brief;
@@ -720,6 +735,7 @@ export function IdeaForm({ idea, defaultUnit, initialTemplate, onCancel, onSaved
       const savedId = await saveIdea({
         title: value(data, 'title'), brief, platform, additional_platforms: additionalPlatforms,
         content_theme: contentTheme.trim(),
+        ref_article_id: refArticleId || null,
         reference_urls: [...new Set(references)], prioritized: data.has('prioritized'), queue_state: queue,
         business_unit_id: value(data, 'businessUnit') || null,
       }, idea);
@@ -745,6 +761,17 @@ export function IdeaForm({ idea, defaultUnit, initialTemplate, onCancel, onSaved
       unit={idea?.business_unit_id ?? defaultUnit ?? 'all'}
       label="Tema / Gaya Video (kategori konten)"
     />
+    <div className="sm:col-span-2">
+      <ArticleReferencePicker
+        value={refArticleId}
+        onChange={setRefArticleId}
+        unitId={idea?.business_unit_id ?? defaultUnit}
+        canOpenPaten
+        onCopyToBrief={snippet => {
+          setBriefText(prev => prev.trim() ? `${prev.trim()}\n\n${snippet}` : snippet);
+        }}
+      />
+    </div>
     <div className="space-y-2.5 sm:col-span-2 rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3.5 text-sm dark:border-indigo-500/20 dark:bg-indigo-500/5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor="idea-copy-template" className="font-bold text-slate-800 dark:text-slate-100">

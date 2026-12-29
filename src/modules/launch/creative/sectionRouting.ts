@@ -60,7 +60,7 @@ export const WORKSPACES: readonly WorkspaceDefinition[] = [
   },
   {
     key: 'production',
-    label: 'Produksi',
+    label: 'Produksi Konten',
     defaultSection: 'work',
     subTabs: [
       { id: 'work', label: 'Worksheet & Kanban' },

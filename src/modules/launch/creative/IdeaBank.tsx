@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, Copy, Eye, ExternalLink, LayoutGrid, Lightbulb, Link2, List, Pencil, Plus, RefreshCw, Search, Star, Tag, Trash2 } from 'lucide-react';
+import { Bookmark, Copy, Eye, ExternalLink, LayoutGrid, Lightbulb, Link2, List, Pencil, Plus, RefreshCw, Search, Sparkles, Star, Tag, Trash2 } from 'lucide-react';
 import { useWorkspaceUnits } from '../data/businessWorkspace';
 import { ContentThemeManager } from './ContentThemeManager';
 import { useContentThemes } from './contentThemeRepository';
@@ -107,7 +107,6 @@ export function IdeaBank({
   const [referencePlatformFilter, setReferencePlatformFilter] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
-  void onOpenAi;
 
   const query = useInfiniteQuery({
     queryKey: ['creative', userId, 'ideas', unit, priority, queue],
@@ -326,6 +325,17 @@ export function IdeaBank({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {onOpenAi && (
+            <button
+              type="button"
+              className={`${button} !h-8 !px-2.5 !text-xs`}
+              onClick={() => onOpenAi(activeTab === 'scripts' ? 'script' : 'score')}
+              title={activeTab === 'scripts' ? 'Buat Skrip Hook via Gemini AI' : 'Skor & Evaluasi Ide via Gemini AI'}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+              <span className="hidden sm:inline">{activeTab === 'scripts' ? 'Skrip AI' : 'Skor AI'}</span>
+            </button>
+          )}
           {canEdit && (
             <button
               type="button"

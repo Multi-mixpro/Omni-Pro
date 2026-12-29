@@ -122,7 +122,7 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
   };
   // Navigation & Filter States
   const [activeTab, setActiveTab] = useState<PatenTab>(initialRoute.tab);
-  const notif = useWorkspaceNotifications(currentUser?.id);
+  const notif = useWorkspaceNotifications(currentUser?.id, { scope: 'launch' });
 
   const [selectedUnit, setSelectedUnit] = useState<BusinessUnit>(() => new URLSearchParams(location.search).get('unit') || 'Semua Unit Bisnis');
   const [selectedArticleId, setSelectedArticleId] = useState<string>(initialRoute.articleId || '');
@@ -572,6 +572,42 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
 
   // Selalu bersihkan target edit, agar "Tambah Artikel" tidak membuka modal
   // dalam mode edit setelah sebelumnya dipakai untuk mengubah artikel.
+  const handleDuplicateArticle = (articleId: string) => {
+    if (!canCreate) return;
+    const source = articles.find((a) => a.id === articleId);
+    if (!source) return;
+    const baseCode = source.code.replace(/-V\d+$/i, '');
+    let suffix = 2;
+    let nextCode = `${baseCode}-V${suffix}`;
+    const existingCodes = new Set(articles.map((a) => a.code.toUpperCase()));
+    while (existingCodes.has(nextCode.toUpperCase())) {
+      suffix += 1;
+      nextCode = `${baseCode}-V${suffix}`;
+    }
+    const now = new Date().toISOString();
+    const cloned: Article = deriveArticleIndicators({
+      ...source,
+      id: crypto.randomUUID(),
+      code: nextCode,
+      name: `${source.name} (Copy V${suffix})`,
+      stage: 'Prospect',
+      status: 'Draft',
+      sampleIterations: [],
+      batches: [],
+      scenarios: [],
+      blockerCount: 0,
+      pendingApprovalCount: 0,
+      costConfidence: 'Medium - Quoted',
+      lastUpdated: now,
+    });
+    const previous = articles;
+    const next = [cloned, ...articles];
+    setArticles(next);
+    setSelectedArticleId(cloned.id);
+    selectTab('workspace', cloned.id);
+    void StorageService.saveArticles(next).catch(() => setArticles(previous));
+  };
+
   const handleOpenQuickCreate = () => {
     setEditingArticleId(null);
     setShowQuickCreateModal(true);
@@ -663,10 +699,15 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
         onRequestBrowserPermission={notif.requestBrowserPermission}
         onTestAlarmSound={notif.testAlarmSound}
         canEscalate={canEdit}
+        workspaceScope={notif.activeScope}
+        onChangeWorkspaceScope={notif.setActiveScope}
+        canViewAllWorkspaces={access.both}
         onRefreshNotifications={() => void notif.refetch()}
         onSelectNotification={(item) => {
           if (item.workspace === 'creative') {
-            navigate('/launch/app/creative?section=' + (item.targetSection || 'overview'));
+            if (access.both) {
+              navigate('/launch/app/creative?section=' + (item.targetSection || 'overview'));
+            }
             return;
           }
           if (item.articleId && item.targetSection === 'discussion') {
@@ -735,6 +776,7 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
               }}
               onDeleteArticle={canEdit ? handleDeleteArticle : undefined}
               onEditArticle={canEdit ? openArticleEditor : undefined}
+              onDuplicateArticle={canCreate ? handleDuplicateArticle : undefined}
               onOpenQuickCreate={handleOpenQuickCreate}
               canCreate={canCreate}
             />

@@ -304,6 +304,7 @@ export type Task = Row & {
   completion_note?: string;
   review_note?: string;
   source_activation_id?: string | null;
+  ref_article_id?: string | null;
   business_unit_id?: string | null;
   copy_template_id?: string | null;
   output_type?: keyof typeof outputTypes;
@@ -331,6 +332,7 @@ export type ListedTask = Task & {
 export type Idea = Row & {
   additional_platforms?: Task['platform'][];
   business_unit_id?: string | null;
+  ref_article_id?: string | null;
   content_theme?: string;
   title: string; brief: string; platform: Task['platform']; reference_urls: string[]; prioritized: boolean;
   queue_state: keyof typeof ideaQueues;
@@ -340,7 +342,7 @@ export type Draft<T> = Omit<T, keyof Row>;
 export const PAGE_SIZE = 30;
 
 const campaignColumns = 'id,business_unit_id,name,objective,owner_id,status,starts_on,ends_on,budget_idr,spent_idr,updated_at';
-const taskColumns = 'id,business_unit_id,workstream,campaign_id,title,brief,creative_brief,deliverable,acceptance_criteria,completion_note,checklist,assignee_id,reviewer_id,reviewed_by,reviewed_at,approver_id,approved_at,platform,additional_platforms,additional_assignee_ids,format,status,priority,due_on,publish_on,output_url,blocker,review_note,source_activation_id,updated_at';
+const taskColumns = 'id,business_unit_id,workstream,campaign_id,title,brief,creative_brief,deliverable,acceptance_criteria,completion_note,checklist,assignee_id,reviewer_id,reviewed_by,reviewed_at,approver_id,approved_at,platform,additional_platforms,additional_assignee_ids,format,status,priority,due_on,publish_on,output_url,blocker,review_note,source_activation_id,ref_article_id,updated_at';
 
 function hydrateTask<T extends Task>(row: T): T {
   const cb = row.creative_brief ?? {};

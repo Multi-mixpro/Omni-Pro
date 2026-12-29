@@ -11,10 +11,11 @@ import {
   Pencil,
   Plus,
   ChevronDown,
+  Copy,
 } from 'lucide-react';
 import { Article, ArticleStage, BusinessUnit } from '../../types';
 import { isAllBusinessUnits } from '../../services/businessUnits';
-import { formatIDR } from '../../utils/calculations';
+import { calculateMarginPercent, formatIDR } from '../../utils/calculations';
 import { stageBadgeClass, stageDotClass } from '../../utils/stageStyles';
 import { ConfirmDeleteButton } from '../shared/ConfirmDeleteButton';
 import { Thumb } from '../shared/Thumb';
@@ -26,6 +27,7 @@ interface ArticlePipelineViewProps {
   onOpenArticle: (articleId: string, initialTab?: 'brief' | 'detail' | 'workspace') => void;
   onDeleteArticle?: (articleId: string) => void;
   onEditArticle?: (articleId: string) => void;
+  onDuplicateArticle?: (articleId: string) => void;
   onOpenQuickCreate?: () => void;
   canCreate?: boolean;
   /** Filter awal dari kartu Dashboard (?view=). */
@@ -38,6 +40,7 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
   onOpenArticle,
   onDeleteArticle,
   onEditArticle,
+  onDuplicateArticle,
   onOpenQuickCreate,
   canCreate = false,
   initialSavedView,
@@ -358,14 +361,18 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
                       {art.category} · {art.seasonCollection}
                     </p>
 
-                    {/* Swatches Row */}
+                    {/* Swatches Row (supports 2-tone diagonal split) */}
                     <div className="flex items-center gap-1 mt-1.5">
                       {(art.colorways || []).map((c) => (
                         <span
                           key={c.id}
-                          className="w-3 h-3 rounded-full border border-slate-300 shadow-2xs"
-                          style={{ backgroundColor: c.hex }}
-                          title={c.name}
+                          className="w-3.5 h-3.5 rounded-full border border-slate-300 shadow-2xs"
+                          style={
+                            c.secondaryHex
+                              ? { background: `linear-gradient(135deg, ${c.hex} 50%, ${c.secondaryHex} 50%)` }
+                              : { backgroundColor: c.hex }
+                          }
+                          title={c.comboPartsNote ? `${c.name} — ${c.comboPartsNote}` : c.name}
                         />
                       ))}
                     </div>
@@ -401,12 +408,27 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
                   </div>
                 </div>
 
-                {/* Details Footer Info */}
-                <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500 font-medium">
-                  <span>Target Rilis: {art.targetReleaseDate}</span>
-                  <span className="font-bold text-slate-900 font-mono">
-                    {formatIDR(art.calculatedHPP)}
-                  </span>
+                {/* Details Footer Info: HPP + MSRP + Margin */}
+                <div className="pt-1.5 border-t border-slate-100 space-y-1 text-[10px]">
+                  <div className="flex items-center justify-between text-slate-500 font-medium">
+                    <span>Rilis: {art.targetReleaseDate || '—'}</span>
+                    <span className="font-mono font-bold text-slate-700">
+                      HPP {formatIDR(art.calculatedHPP)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400 font-semibold">Harga Jual (MSRP)</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`font-mono font-extrabold ${art.targetPriceMSRP > 0 ? 'text-[#087E79]' : 'text-amber-600'}`}>
+                        {art.targetPriceMSRP > 0 ? formatIDR(art.targetPriceMSRP) : 'Belum diset'}
+                      </span>
+                      {art.targetPriceMSRP > 0 && art.calculatedHPP > 0 && (
+                        <span className="rounded bg-emerald-50 px-1 py-0.5 font-mono text-[9px] font-bold text-emerald-700 border border-emerald-200">
+                          {calculateMarginPercent(art.targetPriceMSRP, art.calculatedHPP)}%
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -430,6 +452,17 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
                 >
                   Workspace
                 </button>
+                {onDuplicateArticle && (
+                  <button
+                    type="button"
+                    onClick={() => onDuplicateArticle(art.id)}
+                    title="Duplikat artikel (Drop 2 / varian baru)"
+                    aria-label={`Duplikat artikel ${art.code}`}
+                    className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-indigo-600 hover:border-indigo-300 transition-colors shrink-0"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 {onEditArticle && (
                   <button
                     onClick={() => onEditArticle(art.id)}
@@ -532,7 +565,18 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
                         >
                           Workspace
                         </button>
-                        {onEditArticle && (
+                        {onDuplicateArticle && (
+                  <button
+                    type="button"
+                    onClick={() => onDuplicateArticle(art.id)}
+                    title="Duplikat artikel (Drop 2 / varian baru)"
+                    aria-label={`Duplikat artikel ${art.code}`}
+                    className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-indigo-600 hover:border-indigo-300 transition-colors shrink-0"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {onEditArticle && (
                           <button
                             onClick={() => onEditArticle(art.id)}
                             title="Edit data dasar artikel"
@@ -621,7 +665,18 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
                         >
                           Work
                         </button>
-                        {onEditArticle && (
+                        {onDuplicateArticle && (
+                  <button
+                    type="button"
+                    onClick={() => onDuplicateArticle(art.id)}
+                    title="Duplikat artikel (Drop 2 / varian baru)"
+                    aria-label={`Duplikat artikel ${art.code}`}
+                    className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-indigo-600 hover:border-indigo-300 transition-colors shrink-0"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {onEditArticle && (
                           <button
                             type="button"
                             onClick={() => onEditArticle(art.id)}

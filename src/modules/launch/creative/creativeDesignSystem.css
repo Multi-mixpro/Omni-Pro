@@ -4,12 +4,6 @@
    zero :nth-child stagger animations, single token source of truth.
    ========================================================================== */
 
-/* Sembunyikan floating theme switcher duplikat saat berada di Creative Hub atau PATEN */
-body:has(.creative-shell) .workspace-theme-control,
-body:has(.paten-shell) .workspace-theme-control {
-  display: none;
-}
-
 .creative-shell {
   --ch-bg: #f8fafc;
   --ch-surface: #ffffff;

@@ -32,7 +32,10 @@ export const SamplingPanel: React.FC<SamplingPanelProps> = ({
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const iterations = article.sampleIterations || [];
-  const latestSample = iterations[iterations.length - 1];
+  const [selectedIterId, setSelectedIterId] = useState<string | null>(null);
+  const latestSample =
+    (selectedIterId ? iterations.find((i) => i.id === selectedIterId) : undefined) ??
+    iterations[iterations.length - 1];
 
   const handleCreateIteration = () => {
     const nextNumber = Math.min(iterations.length + 1, 3);
@@ -221,15 +224,42 @@ export const SamplingPanel: React.FC<SamplingPanelProps> = ({
         </div>
       </div>
 
+      {/* Iteration Switcher (Compare V1 / V2 / PP / Golden) */}
+      {iterations.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold text-slate-500">Pilih Iterasi Sampel:</span>
+          {iterations.map((iter, idx) => {
+            const active = latestSample?.id === iter.id;
+            return (
+              <button
+                key={iter.id}
+                type="button"
+                onClick={() => setSelectedIterId(iter.id)}
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  active
+                    ? 'border-[#087E79] bg-[#087E79] text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-[#087E79]'
+                }`}
+              >
+                {iter.iterationName || `V${idx + 1}`} · {iter.status}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Findings List */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 shadow-2xs">
         <div className="flex items-center justify-between pb-2 border-b border-slate-100">
           <h3 className="font-bold text-xs text-slate-900">
-            Catatan Fitting & Temuan Defect ({(latestSample?.findings || []).length})
+            Catatan Fitting &amp; Temuan Defect ({(latestSample?.findings || []).length})
           </h3>
           <button
+            type="button"
+            disabled={!latestSample}
             onClick={() => setShowAddFindingModal(true)}
-            className="flex items-center gap-1 text-xs font-bold text-[#087E79] hover:underline"
+            title={!latestSample ? 'Buat iterasi sampel terlebih dahulu' : 'Tambah temuan fitting'}
+            className="flex items-center gap-1 text-xs font-bold text-[#087E79] hover:underline disabled:opacity-40 disabled:no-underline"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Tambah Temuan Fitting</span>
@@ -278,7 +308,9 @@ export const SamplingPanel: React.FC<SamplingPanelProps> = ({
           </div>
         ) : (
           <p className="text-xs text-slate-400 py-4 text-center">
-            Belum ada catatan temuan fitting. Sampel fit dengan baik.
+            {latestSample
+              ? 'Belum ada catatan temuan defect pada iterasi sampel ini.'
+              : 'Belum ada iterasi sampel. Klik "Iterasi Baru" di atas saat sampel fisik diterima dari konveksi.'}
           </p>
         )}
       </div>

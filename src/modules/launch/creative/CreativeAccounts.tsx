@@ -804,7 +804,7 @@ export function CreativeAccounts({
             <button
               type="button"
               onClick={() => {
-                const cmd = 'python "d:/Project Video/Bakso Ujo/tools/sync_social_accounts.py"';
+                const cmd = 'python tools/sync_social_accounts.py';
                 navigator.clipboard.writeText(cmd).then(() => {
                   setCopiedWorkerCmd(true);
                   setTimeout(() => setCopiedWorkerCmd(false), 2000);
@@ -992,11 +992,11 @@ export function CreativeAccounts({
                               type="button"
                               title="Sync foto profil & follower"
                               aria-label={`Sync ${item.handle}`}
-                              disabled={syncMutation.isPending}
+                              disabled={syncMutation.isPending && syncMutation.variables === item.id}
                               className={`${button} !h-7 !w-7 !p-0`}
                               onClick={() => syncMutation.mutate(item.id)}
                             >
-                              <RefreshCw size={12} className={syncMutation.isPending ? 'animate-spin' : ''} />
+                              <RefreshCw size={12} className={syncMutation.isPending && syncMutation.variables === item.id ? 'animate-spin' : ''} />
                             </button>
                           )}
                           <button
@@ -1113,7 +1113,15 @@ export function CreativeAccounts({
                           onClick={() => syncMutation.mutate(item.id)}
                           title="Sync profil & follower"
                         >
-                          <RefreshCw size={12} className={syncMutation.isPending ? 'animate-spin' : ''} /> Sync
+                          <RefreshCw
+                            size={12}
+                            className={
+                              syncMutation.isPending &&
+                              (syncMutation.variables === undefined || syncMutation.variables === item.id)
+                                ? 'animate-spin'
+                                : ''
+                            }
+                          /> Sync
                         </button>
                       )}
                       <button className={`${button} !h-7 !px-2.5 !text-xs`} onClick={() => setSelected(item.id)}>

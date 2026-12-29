@@ -2,7 +2,7 @@
 
 :root{font-family:'DM Sans',system-ui,sans-serif;color:#162033;background:#f4f5f7;font-synthesis:none;--ink:#162033;--muted:#6e7789;--line:#e5e7eb;--soft:#f6f7f9;--surface:#fff;--navy:#111b2d;--navy-2:#1a263a;--orange:#f36b21;--orange-dark:#d9500d;--green:#16a36a;--red:#dc4c4c;--yellow:#e7a823;--shadow:0 16px 42px rgba(18,27,45,.07)}
 *{box-sizing:border-box}html{min-width:320px;background:#f4f5f7}body{margin:0;min-width:320px;min-height:100vh}button,input,textarea,select{font:inherit}button,a{-webkit-tap-highlight-color:transparent}button{color:inherit}a{color:inherit;text-decoration:none}img{display:block;max-width:100%}h1,h2,h3,p{margin-top:0}h1,h2,h3{font-family:'Manrope',sans-serif;letter-spacing:-.035em}
-html.dark, body.dark { background-color: #070e1b !important; color: #f8fafc !important; }
+html.dark, body.dark { background-color: #090d16; color: #f8fafc; }
 .brand-mark{width:42px;height:42px;border-radius:13px;display:inline-grid;place-items:center;flex:0 0 auto;background:var(--orange);color:#fff;font:800 16px/1 'Manrope',sans-serif;letter-spacing:-.05em;box-shadow:0 9px 22px rgba(243,107,33,.28)}
 .boot-screen{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;background:#f6f7f9}.boot-screen p{color:var(--muted);font-size:12px}.boot-line{width:95px;height:3px;border-radius:3px;overflow:hidden;background:#e5e7eb}.boot-line:after{content:'';width:42px;height:100%;display:block;background:var(--orange);animation:boot 1s infinite alternate ease-in-out}@keyframes boot{to{transform:translateX(53px)}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

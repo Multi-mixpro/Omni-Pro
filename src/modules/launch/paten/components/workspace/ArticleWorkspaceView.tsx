@@ -29,6 +29,9 @@ import { SizeChartPanel } from './panels/SizeChartPanel';
 import { SuppliersPanel } from './panels/SuppliersPanel';
 import { PatternPanel } from './panels/PatternPanel';
 import { SamplingPanel } from './panels/SamplingPanel';
+import { HPPPanel } from './panels/HPPPanel';
+import { StockMatrixPanel } from './panels/StockMatrixPanel';
+import { DollarSign, Grid } from 'lucide-react';
 
 interface ArticleWorkspaceViewProps {
   article: Article;
@@ -120,6 +123,24 @@ const PROCESS_PHASES: ProcessPhaseConfig[] = [
     },
     panelKeys: ['sampling'],
   },
+  {
+    id: 'phase-4',
+    phaseNum: 4,
+    title: 'PROSES 4: HARGA JUAL, HPP & MATRIKS STOK DROP',
+    subtitle: 'Kalkulasi HPP, simulasi MSRP/Net Margin Marketplace, BEP & alokasi Qty Warna × Size',
+    colorTheme: {
+      accentBar: 'bg-emerald-600',
+      headerBg: 'bg-emerald-50/60 hover:bg-emerald-100/70',
+      headerBgOpen: 'bg-emerald-50/90 border-b border-emerald-200',
+      border: 'border-emerald-200 border-l-4 border-l-emerald-600',
+      iconBg: 'bg-emerald-700 text-white',
+      iconText: 'text-emerald-800',
+      badge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+      dividerLine: 'border-emerald-200',
+      titleText: 'text-emerald-950',
+    },
+    panelKeys: ['hpp', 'stock'],
+  },
 ];
 
 /** Status pengisian satu panel, dihitung dari data artikel yang sebenarnya. */
@@ -182,6 +203,22 @@ function getPanelState(key: string, article: Article): PanelState {
       return count(article.sampleIterations?.length) > 0
         ? { label: `${article.sampleIterations.length} iterasi`, tone: 'complete' }
         : { label: 'Perlu diisi', tone: 'empty' };
+    case 'hpp':
+      if ((article.calculatedHPP ?? 0) > 0 && (article.targetPriceMSRP ?? 0) > 0) {
+        return { label: 'HPP & MSRP siap', tone: 'complete' };
+      }
+      if ((article.calculatedHPP ?? 0) > 0 || (article.targetPriceMSRP ?? 0) > 0) {
+        return { label: 'Harga parsial', tone: 'partial' };
+      }
+      return { label: 'Perlu diisi', tone: 'empty' };
+    case 'stock': {
+      const qty = (article.scenarios || []).find((s) => s.isSelectedPlan)?.totalQty
+        ?? article.scenarios?.[0]?.totalQty
+        ?? 0;
+      return qty > 0
+        ? { label: `${qty} pcs`, tone: 'complete' }
+        : { label: 'Perlu diisi', tone: 'empty' };
+    }
     default:
       return { label: 'Aktif', tone: 'partial' };
   }
@@ -205,7 +242,7 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
   article,
   masterMaterials,
   masterSuppliers,
-  masterServices: _masterServices,
+  masterServices,
   updates: _updates,
   onUpdateArticle,
   onAddUpdate: _onAddUpdate,
@@ -283,8 +320,8 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
     {
       key: 'suppliers',
       phaseId: 'phase-2',
-      title: '5. Sumber & Supplier',
-      subtitle: 'Perbandingan supplier, lead time, MOQ & pemilihan sumber',
+      title: '5. Kalkulator Belanja Kain & Supplier',
+      subtitle: 'Hitung total kebutuhan Roll/Kg/Meter per batch, cek MOQ & RFQ WA',
       icon: Building2,
       component: (
         <SuppliersPanel
@@ -311,6 +348,28 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
       icon: Layers,
       component: <SamplingPanel article={article} onUpdateArticle={onUpdateArticle} />,
     },
+    {
+      key: 'hpp',
+      phaseId: 'phase-4',
+      title: '8. HPP, Harga Jual (MSRP) & Net Margin',
+      subtitle: 'BOM + CMT + Packaging, simulasi MSRP, biaya admin marketplace, BEP & Gemini AI',
+      icon: DollarSign,
+      component: (
+        <HPPPanel
+          article={article}
+          masterServices={masterServices}
+          onUpdateArticle={onUpdateArticle}
+        />
+      ),
+    },
+    {
+      key: 'stock',
+      phaseId: 'phase-4',
+      title: '9. Matriks Alokasi Stok & Modal Drop',
+      subtitle: 'Rencana kuantitas Warna × Ukuran, total modal produksi & potensi omzet',
+      icon: Grid,
+      component: <StockMatrixPanel article={article} onUpdateArticle={onUpdateArticle} />,
+    },
   ];
 
   return (
@@ -325,12 +384,12 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="font-extrabold text-xs sm:text-sm text-slate-900">
-                  Lembar Kerja R&amp;D (Proses 1–7)
+                  Article Studio Terpadu (Spec, Pola, Harga &amp; Stok)
                 </h2>
                 {saveStatus}
               </div>
               <p className="hidden sm:block text-[11px] text-slate-500 mt-0.5">
-                Brief, Warna, Size Chart, BOM Material, Supplier, Pola &amp; Sampling.
+                Brief 6 Sisi, Warna &amp; SKU, Size Chart, BOM, Kalkulator Kain, Pola/Bordir, Sampling, HPP/MSRP &amp; Stock Matrix.
               </p>
             </div>
           </div>

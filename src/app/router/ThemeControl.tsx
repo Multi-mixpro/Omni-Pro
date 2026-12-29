@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
+import { useLocation } from './simpleRouter';
 
 type Theme = 'system' | 'light' | 'dark';
 const key = 'gg-workspace-theme';
@@ -10,6 +11,7 @@ const themes = {
 };
 
 export function ThemeControl() {
+  const { pathname } = useLocation();
   const [theme, setTheme] = useState<Theme>(() => {
     const initial = document.documentElement.dataset.themePreference;
     return initial === 'light' || initial === 'dark' ? initial : 'system';
@@ -37,6 +39,13 @@ export function ThemeControl() {
       system.removeEventListener('change', apply);
     };
   }, [theme]);
+
+  // PATEN dan Creative Hub sudah memiliki pengalih tema di sidebar/bottom-nav,
+  // sehingga pil melayang tidak perlu menutupi kartu kanan bawah.
+  const hasBuiltInThemeToggle =
+    pathname.startsWith('/launch/app/') && !pathname.startsWith('/launch/app/settings');
+  if (hasBuiltInThemeToggle) return null;
+
   return <div className="workspace-theme-control" role="group" aria-label="Pilih tema tampilan">
     {(Object.entries(themes) as [Theme, { icon: typeof Sun; label: string }][]).map(([value, { icon: ModeIcon, label }]) => {
       const active = theme === value;

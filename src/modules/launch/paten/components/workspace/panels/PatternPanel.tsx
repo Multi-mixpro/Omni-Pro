@@ -508,8 +508,62 @@ export const PatternPanel: React.FC<PatternPanelProps> = ({ article, onUpdateArt
       setEmbroiderySpecs(nextEmbroideries);
 
       const now = new Date().toISOString();
+      // Auto-sync AI embroidery costs & recommended CMT/packaging + colorways + pricing when empty
+      const embTotal = nextEmbroideries.reduce((sum, e) => sum + (Number(e.estimatedCostIdr) || 0), 0);
+      let nextCostComponents = [...(article.costComponents || [])];
+      if (embTotal > 0) {
+        nextCostComponents = [
+          ...nextCostComponents.filter((c) => c.id !== 'cc-embroidery-sync'),
+          {
+            id: 'cc-embroidery-sync',
+            name: `Bordir / Sablon / Aplikasi (${nextEmbroideries.length} titik)`,
+            category: 'CMT & Service',
+            calculationMethod: 'per_unit',
+            amount: embTotal,
+            isIncluded: true,
+            isCustom: false,
+          },
+        ];
+      }
+      if (d.recommended_cost_components?.length) {
+        const existingNames = new Set(nextCostComponents.map((c) => c.name.toLowerCase()));
+        for (const rec of d.recommended_cost_components) {
+          if (rec.name && rec.amount > 0 && !existingNames.has(rec.name.toLowerCase())) {
+            nextCostComponents.push({
+              id: crypto.randomUUID(),
+              name: rec.name,
+              category: rec.category === 'Overhead' ? 'Overhead & Allowance' : rec.category,
+              calculationMethod: 'per_unit',
+              amount: Math.round(rec.amount),
+              isIncluded: true,
+              isCustom: true,
+            });
+          }
+        }
+      }
+      const nextColorways =
+        (article.colorways?.length ?? 0) === 0 && d.recommended_colorways?.length
+          ? d.recommended_colorways.map((c, idx) => ({
+              id: crypto.randomUUID(),
+              code: (c.code || `CW-${idx + 1}`).toUpperCase().slice(0, 10),
+              name: c.name,
+              hex: /^#[0-9a-f]{6}$/i.test(c.hex || '') ? c.hex : '#1E293B',
+              secondaryHex: c.secondary_hex && /^#[0-9a-f]{6}$/i.test(c.secondary_hex) ? c.secondary_hex : undefined,
+              comboPartsNote: c.combo_parts_note || undefined,
+              isSampleColor: idx === 0,
+            }))
+          : article.colorways;
+      const nextTargetHpp = article.targetHPP > 0 ? article.targetHPP : Math.round(d.recommended_target_hpp || 0);
+      const nextTargetMsrp = article.targetPriceMSRP > 0 ? article.targetPriceMSRP : Math.round(d.recommended_target_msrp || 0);
+      const nextCalcHpp = calculateHPP({ ...article, costComponents: nextCostComponents });
+
       onUpdateArticle({
         ...article,
+        colorways: nextColorways,
+        costComponents: nextCostComponents,
+        targetHPP: nextTargetHpp,
+        targetPriceMSRP: nextTargetMsrp,
+        calculatedHPP: nextCalcHpp,
         patternSpecification: {
           version: version.trim() || '1.0',
           patternMaker: nextMaker,

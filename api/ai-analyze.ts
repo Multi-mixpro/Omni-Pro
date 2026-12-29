@@ -285,13 +285,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         sizeSet: Array.isArray(req.body?.size_set) ? req.body.size_set.map(String) : undefined,
       });
 
-      await logAiReportSafe(caller.admin, {
-        report_kind: 'video_script',
-        source_channel: 'web',
-        summary: `Draft Pola & Konten Launch: ${articleName}`,
-        payload: { silhouette: result.silhouette, angles: result.content_angles.length },
-      });
-
+      // PATEN product spec drafts belong strictly to Product Launch OS — do not pollute Creative Hub AI history.
       return res.status(200).json({ ok: true, result });
     }
 

@@ -139,7 +139,7 @@ export function TaskWorksheetTable({
                 className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800"
                 onClick={(e) => e.stopPropagation()}
               >
-                {canEdit && task.status !== 'blocked' ? (
+                {canEdit ? (
                   <select
                     aria-label={`Ubah stage ${task.title}`}
                     value={task.status}
@@ -149,6 +149,11 @@ export function TaskWorksheetTable({
                     }
                     className={`h-8 rounded-lg border border-transparent px-2.5 text-xs font-bold focus:border-indigo-500 focus:outline-none ${STATUS_BADGE[task.status]}`}
                   >
+                    {task.status === 'blocked' && (
+                      <option value="blocked" disabled className="bg-white text-rose-700 dark:bg-slate-900">
+                        {taskStatuses.blocked}
+                      </option>
+                    )}
                     {allowedStatuses.map((st) => (
                       <option key={st} value={st} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
                         {taskStatuses[st]}
@@ -182,18 +187,18 @@ export function TaskWorksheetTable({
         })}
       </ul>
 
-      {/* ADAPTIVE DESKTOP & TABLET TABLE (>= 768px) — Sticky Right Action Column */}
+      {/* ADAPTIVE DESKTOP & TABLET TABLE (>= 768px) — Fixed layout, zero clipped Deadline */}
       <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#111827] md:block">
-        <table className="creative-table w-full text-xs">
+        <table className="creative-table w-full table-fixed text-xs">
           <thead>
             <tr>
-              <th className="min-w-[230px]">Tugas &amp; Unit</th>
-              <th className="hidden xl:table-cell">Platform</th>
-              <th className="hidden lg:table-cell">PIC</th>
-              <th className="w-[132px]">Stage</th>
-              <th className="w-[112px]">Deadline</th>
-              <th className="hidden w-[104px] xl:table-cell">Tayang</th>
-              <th className="sticky right-0 z-10 w-[108px] bg-slate-100/95 text-right dark:bg-[#161f32]">Aksi</th>
+              <th className="w-auto">Tugas &amp; Konteks</th>
+              <th className="hidden w-[104px] xl:table-cell">Platform</th>
+              <th className="hidden w-[124px] lg:table-cell">PIC</th>
+              <th className="w-[126px]">Stage</th>
+              <th className="w-[114px]">Deadline</th>
+              <th className="hidden w-[106px] xl:table-cell">Tayang</th>
+              <th className="w-[116px] text-right">Aksi</th>
             </tr>
           </thead>
           <tbody>
@@ -210,49 +215,78 @@ export function TaskWorksheetTable({
                   (task.source_idea?.reference_urls && task.source_idea.reference_urls.length > 0),
               );
               const assigneeLabel = task.assignee_id ? person(task.assignee_id) : 'Belum ditugaskan';
+              const extraPlatforms = task.additional_platforms?.length ?? 0;
+              const isRoutine = Boolean(task.routine_mode && task.routine_mode !== 'once');
               return (
                 <tr
                   key={task.id}
                   className="group cursor-pointer"
                   onClick={() => onOpenDetail(task.id)}
                 >
-                  <td>
+                  <td className="overflow-hidden">
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate font-semibold text-slate-900 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-400">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          title={task.title}
+                          className="min-w-0 flex-1 truncate font-semibold text-slate-900 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-400"
+                        >
                           {task.title}
                         </span>
                         {task.priority !== 'normal' && (
-                          <span className="shrink-0 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                          <span
+                            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              task.priority === 'urgent'
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
+                            }`}
+                          >
                             {priorities[task.priority]}
-                          </span>
-                        )}
-                        {task.content_theme && (
-                          <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${getThemeBadgeClass(task.content_theme, themes)}`}>
-                            {task.content_theme}
                           </span>
                         )}
                         {hasAttachment && (
                           <Paperclip size={12} className="shrink-0 text-slate-400" aria-label="Punya lampiran" />
                         )}
                       </div>
-                      <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                        {unitName(task.business_unit_id)}
-                        <span className="xl:hidden"> · {platforms[task.platform]}</span>
-                        <span className="lg:hidden"> · {assigneeLabel}</span>
-                        {task.campaign?.name ? ` · ${task.campaign.name}` : ''}
-                        {task.blocker ? ` · Hambatan: ${task.blocker}` : ''}
-                      </p>
+                      <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="truncate font-medium text-slate-600 dark:text-slate-300">
+                          {unitName(task.business_unit_id)}
+                        </span>
+                        <span className="xl:hidden">· {platforms[task.platform]}</span>
+                        <span className="lg:hidden">· {assigneeLabel}</span>
+                        {task.content_theme && (
+                          <span className={`shrink-0 rounded border px-1.5 py-0 text-[10px] font-semibold ${getThemeBadgeClass(task.content_theme, themes)}`}>
+                            {task.content_theme}
+                          </span>
+                        )}
+                        {isRoutine && (
+                          <span className="shrink-0 rounded bg-indigo-50 px-1.5 py-0 text-[10px] font-bold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+                            🔁 Rutin
+                          </span>
+                        )}
+                        {task.ref_article_id && (
+                          <span className="shrink-0 rounded bg-teal-50 px-1.5 py-0 text-[10px] font-bold text-teal-800 border border-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/30">
+                            PATEN
+                          </span>
+                        )}
+                        {task.campaign?.name && (
+                          <span className="truncate text-slate-400">· {task.campaign.name}</span>
+                        )}
+                      </div>
                     </div>
                   </td>
                   <td className="hidden whitespace-nowrap font-medium text-slate-700 dark:text-slate-300 xl:table-cell">
-                    {platforms[task.platform]}
+                    <span>{platforms[task.platform]}</span>
+                    {extraPlatforms > 0 && (
+                      <span className="ml-1 rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        +{extraPlatforms}
+                      </span>
+                    )}
                   </td>
-                  <td className="hidden max-w-[140px] truncate text-slate-700 dark:text-slate-300 lg:table-cell">
+                  <td className="hidden truncate text-slate-700 dark:text-slate-300 lg:table-cell" title={assigneeLabel}>
                     {assigneeLabel}
                   </td>
                   <td onClick={(e) => e.stopPropagation()}>
-                    {canEdit && task.status !== 'blocked' ? (
+                    {canEdit ? (
                       <select
                         aria-label={`Ubah stage ${task.title}`}
                         value={task.status}
@@ -260,8 +294,13 @@ export function TaskWorksheetTable({
                         onChange={(e) =>
                           onQuickStatus(task, e.target.value as Exclude<Task['status'], 'blocked'>)
                         }
-                        className={`rounded-md border border-transparent px-2 py-1 text-[11px] font-bold transition-colors focus:border-indigo-500 focus:outline-none ${STATUS_BADGE[task.status]}`}
+                        className={`w-full rounded-md border border-transparent px-1.5 py-1 text-[11px] font-bold transition-colors focus:border-indigo-500 focus:outline-none ${STATUS_BADGE[task.status]}`}
                       >
+                        {task.status === 'blocked' && (
+                          <option value="blocked" disabled className="bg-white text-rose-700 dark:bg-slate-900">
+                            {taskStatuses.blocked}
+                          </option>
+                        )}
                         {allowedStatuses.map((st) => (
                           <option key={st} value={st} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
                             {taskStatuses[st]}
@@ -286,10 +325,10 @@ export function TaskWorksheetTable({
                     {formatDate(task.publish_on)}
                   </td>
                   <td
-                    className="sticky right-0 z-10 whitespace-nowrap bg-white text-right shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.1)] group-hover:bg-slate-50 dark:bg-[#111827] dark:group-hover:bg-[#1b253b]"
+                    className="whitespace-nowrap text-right"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="inline-flex items-center justify-end gap-1">
+                    <div className="inline-flex items-center justify-end gap-0.5">
                       {output && (
                         <a
                           href={output}

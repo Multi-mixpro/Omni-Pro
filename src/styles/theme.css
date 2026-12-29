@@ -74,19 +74,19 @@ body:has(.workspace-theme-control) { padding-bottom: 3rem; }
   --theme-violet-line: 79 61 122;
   --ink: #f1f5f9;
   --muted: #94a3b8;
-  --line: #222c42;
-  --surface: #111622;
-  --soft: #161d2c;
-  --paten-mist: #090c12;
-  --paten-ink: #f1f5f9;
-  --paten-line: #222c42;
+  --line: #1e293b;
+  --surface: #111827;
+  --soft: #161f32;
+  --paten-mist: #090d16;
+  --paten-ink: #f8fafc;
+  --paten-line: #1e293b;
   --paten-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
-  background: #090c12;
+  background: #090d16;
   color: var(--ink);
 }
 [data-theme='dark'] body,
 [data-theme='dark'] #root > main[class*='bg-[radial-gradient'] {
-  background: #090c12;
+  background: #090d16;
   color: var(--ink);
 }
 [data-theme='dark'] .paten-shell::before { background: radial-gradient(ellipse at top right, #17382f80, transparent 38rem); }
@@ -95,8 +95,8 @@ body:has(.workspace-theme-control) { padding-bottom: 3rem; }
   border-color: var(--line);
   color: var(--ink);
 }
-[data-theme='dark'] :is(.paten-primary-action, .paten-bottom-nav > button[class*='text-[#087E79]']) { background: #1764b9; color: #fff; }
-[data-theme='dark'] .paten-primary-action:hover { background: #2374cb; }
+[data-theme='dark'] .paten-primary-action { background: #0d9488; color: #fff; }
+[data-theme='dark'] .paten-primary-action:hover { background: #14b8a6; }
 [data-theme='dark'] :is(.workspace-login-hero, .creative-weekly-hero) { --theme-paper: 255 255 255; }
 
 /* Legacy brand utilities use the same accent in default and interactive states. */
@@ -107,11 +107,10 @@ body:has(.workspace-theme-control) { padding-bottom: 3rem; }
 [data-theme='dark'] [class~='hover:text-[#066864]']:hover,
 [data-theme='dark'] [class~='hover:text-[#066561]']:hover,
 [data-theme='dark'] .group:hover [class~='group-hover:text-[#087E79]'] { color: rgb(var(--theme-mint-text)); }
-[data-theme='dark'] .paten-bottom-nav > button[class*='text-[#087E79]'] { color: #fff; }
 [data-theme='dark'] [class~='bg-[#087E79]'] { background-color: #16837d; color: #fff; }
 [data-theme='dark'] [class~='hover:bg-[#066864]']:hover { background-color: #1d9992; }
 
-[data-theme='dark'] :is(.hd-input, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, select:not(.workspace-theme-control select)) {
+[data-theme='dark'] :is(.hd-input, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], .bg-transparent), textarea:not(.bg-transparent), select:not(.workspace-theme-control select, .bg-transparent)) {
   background-color: #172233;
   border-color: var(--line);
   color: var(--ink);
@@ -127,4 +126,28 @@ body:has(.workspace-theme-control) { padding-bottom: 3rem; }
 }
 [data-theme='dark'] :where(#root) :is(a, button, input, select, textarea, summary):focus-visible {
   outline-color: #88baff;
+}
+
+/* Global SlideOverDrawer animations & solid opaque fallback (works in PATEN, Creative Hub & WorkspacePicker) */
+@keyframes ch-drawer-in {
+  from { transform: translateX(100%); opacity: 0.92; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes ch-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.ch-drawer-backdrop {
+  animation: ch-fade-in 0.16s ease-out both;
+}
+.ch-drawer-panel {
+  animation: ch-drawer-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  background-color: var(--ch-surface, var(--pt-surface, #ffffff));
+  border-left: 1px solid var(--ch-border, var(--pt-border, #e2e8f0));
+  color: var(--ch-text, var(--pt-text, #0f172a));
+}
+[data-theme='dark'] .ch-drawer-panel {
+  background-color: var(--ch-surface, var(--pt-surface, #111827));
+  border-left-color: var(--ch-border, var(--pt-border, #1e293b));
+  color: var(--ch-text, var(--pt-text, #f8fafc));
 }

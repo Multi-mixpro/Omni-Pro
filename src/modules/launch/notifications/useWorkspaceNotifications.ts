@@ -851,10 +851,20 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
   };
 }
 
-export function useWorkspaceNotifications(userId?: string) {
+export interface WorkspaceNotificationOptions {
+  scope?: 'launch' | 'creative' | 'all';
+}
+
+export function useWorkspaceNotifications(userId?: string, options?: WorkspaceNotificationOptions) {
   const uid = userId ?? 'anon';
+  const defaultScope = options?.scope ?? 'all';
+  const [activeScope, setActiveScope] = useState<'launch' | 'creative' | 'all'>(defaultScope);
+  useEffect(() => {
+    setActiveScope(defaultScope);
+  }, [defaultScope]);
+  const scopeKey = `${uid}:${activeScope}`;
   const [readIds, setReadIds] = useState<Set<string>>(() => getReadSet(uid));
-  const [clearedAt, setClearedAt] = useState<string>(() => getClearedAt(uid));
+  const [clearedAt, setClearedAt] = useState<string>(() => getClearedAt(scopeKey));
   const [snoozedMap, setSnoozedMap] = useState<Record<string, number>>(() => getSnoozedMap(uid));
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => getDismissedSet(uid));
   const [alarmPrefs, setAlarmPrefs] = useState<AlarmPreferences>(() => getAlarmPrefs(uid));
@@ -866,11 +876,11 @@ export function useWorkspaceNotifications(userId?: string) {
 
   useEffect(() => {
     setReadIds(getReadSet(uid));
-    setClearedAt(getClearedAt(uid));
+    setClearedAt(getClearedAt(scopeKey));
     setSnoozedMap(getSnoozedMap(uid));
     setDismissedIds(getDismissedSet(uid));
     setAlarmPrefs(getAlarmPrefs(uid));
-  }, [uid]);
+  }, [uid, scopeKey]);
 
   // Periodic 60s tick so expired snoozes automatically resurface
   useEffect(() => {
@@ -921,21 +931,8 @@ export function useWorkspaceNotifications(userId?: string) {
     [uid],
   );
 
-  const markAllAsRead = useCallback(() => {
-    const now = new Date().toISOString();
-    setClearedAt(now);
-    try {
-      localStorage.setItem(`${LAST_CLEARED_AT_KEY}:${uid}`, now);
-    } catch { /* ignore */ }
-    if (query.data?.items.length) {
-      setReadIds((prev) => {
-        const next = new Set(prev);
-        for (const item of query.data!.items) next.add(item.id);
-        saveReadSet(uid, next);
-        return next;
-      });
-    }
-  }, [uid, query.data]);
+  const markAllAsReadPlaceholder = undefined;
+  void markAllAsReadPlaceholder;
 
   const snoozeItem = useCallback(
     (id: string, durationMsOrUntilEpoch: number, isAbsoluteTimestamp = false) => {
@@ -992,19 +989,46 @@ export function useWorkspaceNotifications(userId?: string) {
   }, []);
 
   const rawItems = useMemo(() => query.data?.items ?? [], [query.data]);
-  const visibleItems = useMemo(
+  const allVisibleItems = useMemo(
     () => rawItems.filter((i) => !dismissedIds.has(i.id) && !isSnoozed(i.id)),
     [rawItems, dismissedIds, isSnoozed],
+  );
+  const visibleItems = useMemo(
+    () => (activeScope === 'all' ? allVisibleItems : allVisibleItems.filter((i) => i.workspace === activeScope)),
+    [allVisibleItems, activeScope],
   );
   const activeAlarms = useMemo(
     () => visibleItems.filter((i) => i.severity === 'critical' || i.severity === 'warning'),
     [visibleItems],
   );
   const snoozedAlarms = useMemo(
-    () => rawItems.filter((i) => (i.severity === 'critical' || i.severity === 'warning') && !dismissedIds.has(i.id) && isSnoozed(i.id)),
-    [rawItems, dismissedIds, isSnoozed],
+    () =>
+      rawItems.filter(
+        (i) =>
+          (activeScope === 'all' || i.workspace === activeScope) &&
+          (i.severity === 'critical' || i.severity === 'warning') &&
+          !dismissedIds.has(i.id) &&
+          isSnoozed(i.id),
+      ),
+    [rawItems, activeScope, dismissedIds, isSnoozed],
   );
   const unreadItems = useMemo(() => visibleItems.filter(isUnread), [visibleItems, isUnread]);
+
+  const markAllAsRead = useCallback(() => {
+    const now = new Date().toISOString();
+    setClearedAt(now);
+    try {
+      localStorage.setItem(`${LAST_CLEARED_AT_KEY}:${scopeKey}`, now);
+    } catch { /* ignore */ }
+    if (visibleItems.length) {
+      setReadIds((prev) => {
+        const next = new Set(prev);
+        for (const item of visibleItems) next.add(item.id);
+        saveReadSet(uid, next);
+        return next;
+      });
+    }
+  }, [uid, scopeKey, visibleItems]);
 
   const countsByCategory = useMemo(() => {
     const discussion = unreadItems.filter((i) => i.category === 'discussion').length;
@@ -1031,7 +1055,7 @@ export function useWorkspaceNotifications(userId?: string) {
   // Announce newly detected urgent alarms (never spam on initial page load)
   useEffect(() => {
     if (!userId || !query.isSuccess) return;
-    const sessionKey = `${ANNOUNCED_SESSION_KEY}:${uid}`;
+    const sessionKey = `${ANNOUNCED_SESSION_KEY}:${scopeKey}`;
     let announced = new Set<string>();
     try {
       const saved = sessionStorage.getItem(sessionKey);
@@ -1083,6 +1107,8 @@ export function useWorkspaceNotifications(userId?: string) {
     snoozedAlarms,
     countsByCategory,
     countsBySeverity,
+    activeScope,
+    setActiveScope,
     creativeBadges: query.data?.creativeBadges,
     launchBadges: query.data?.launchBadges,
     isUnread,

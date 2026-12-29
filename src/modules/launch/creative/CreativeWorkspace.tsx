@@ -112,7 +112,7 @@ const date = (value: string | null) => (value ? dateFormat.format(new Date(value
 
 type Editor =
   | { kind: 'campaign'; row?: Campaign }
-  | { kind: 'task'; row?: Task; sourceIdea?: Idea; initialPreset?: TaskPresetSeed };
+  | { kind: 'task'; row?: Task; sourceIdea?: Idea; initialPreset?: TaskPresetSeed; initialRefArticleId?: string };
 
 type AiTab = 'score' | 'script' | 'performance' | 'render' | 'history';
 
@@ -311,6 +311,8 @@ export default function CreativeWorkspace({
   const [campaignToRemove, setCampaignToRemove] = useState<Campaign | null>(null);
   const [discussionCampaign, setDiscussionCampaign] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dragOverLane, setDragOverLane] = useState<Task['status'] | null>(null);
   const [isDarkMode, setIsDarkMode] = useState(() => document.documentElement.dataset.theme === 'dark');
 
   useEffect(() => {
@@ -327,7 +329,19 @@ export default function CreativeWorkspace({
   };
 
   const prefix = ['creative', userId];
-  const notif = useWorkspaceNotifications(userId);
+  const notif = useWorkspaceNotifications(userId, { scope: 'creative' });
+
+  // Deep-link dari PATEN ("Buat Tugas Konten dari Artikel Ini") -> buka form tugas dengan referensi artikel opsional
+  useEffect(() => {
+    if (!canEdit) return;
+    const params = new URLSearchParams(location.search);
+    const refArt = params.get('newTaskArticle')?.trim();
+    if (!refArt) return;
+    setEditor({ kind: 'task', initialRefArticleId: refArt });
+    params.delete('newTaskArticle');
+    const clean = params.toString();
+    navigate(clean ? `/launch/app/creative?${clean}` : '/launch/app/creative', { replace: true });
+  }, [canEdit, location.search, navigate]);
   const units = useWorkspaceUnits();
   const themesQuery = useContentThemes(unit);
   const contentThemes = themesQuery.data ?? [];
@@ -655,7 +669,10 @@ export default function CreativeWorkspace({
           return {
             status,
             rows: filteredRows,
-            total: routineFilter === 'all' && !taskSearch.trim() ? Number(lane?.total ?? 0) : filteredRows.length,
+            total:
+              routineFilter === 'all' && !taskSearch.trim() && !themeFilter
+                ? Number(lane?.total ?? 0)
+                : filteredRows.length,
           };
         })
       : [{ status: null, rows: tasksOnPage, total: tasksOnPage.length }];
@@ -971,9 +988,14 @@ export default function CreativeWorkspace({
                   onTestAlarmSound={notif.testAlarmSound}
                   canEscalate={canEdit}
                   businessUnitId={defaultUnit ?? null}
+                  workspaceScope={notif.activeScope}
+                  onChangeWorkspaceScope={notif.setActiveScope}
+                  canViewAllWorkspaces={canSwitchWorkspace}
+                  currentWorkspace="creative"
                   onRefresh={() => void notif.refetch()}
                   onSelectNotification={(item) => {
                     if (item.workspace === 'launch') {
+                      if (!canSwitchWorkspace) return;
                       if (item.articleId && item.targetSection === 'discussion') {
                         navigate(`/launch/app/projects/${encodeURIComponent(item.articleId)}?view=discussion`);
                       } else if (item.targetSection) {
@@ -1200,7 +1222,6 @@ export default function CreativeWorkspace({
                   canEdit={canEdit}
                   onOpenAi={openAiDrawer}
                   onConvert={(sourceIdea) => {
-                    changeScope('standalone');
                     openEditor({ kind: 'task', sourceIdea });
                     setSection('work');
                     window.scrollTo({ top: 0 });
@@ -1600,6 +1621,20 @@ export default function CreativeWorkspace({
                       >
                         {filters.assignee === userId ? 'Tugas Saya ✓' : 'Tugas Saya'}
                       </button>
+
+                      {scope !== 'all' && (
+                        <button
+                          type="button"
+                          onClick={() => changeScope('all')}
+                          title="Hapus filter lingkup kampanye"
+                          className="inline-flex h-8 max-w-[200px] items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200"
+                        >
+                          <span className="truncate">
+                            {scope === 'standalone' ? 'Tanpa Kampanye' : currentCampaign?.name ?? 'Kampanye terpilih'}
+                          </span>
+                          <X size={12} className="shrink-0" />
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -1874,6 +1909,9 @@ export default function CreativeWorkspace({
                       className={`${button} mt-3`}
                       onClick={() => {
                         setTaskSearch('');
+                        setThemeFilter('');
+                        setRoutineFilter('all');
+                        setScope('all');
                         chooseFocus('all', true);
                       }}
                     >
@@ -1919,12 +1957,43 @@ export default function CreativeWorkspace({
                                 : g.status === 'blocked'
                                   ? 'bg-rose-500'
                                   : 'bg-slate-400';
+                      const isDropTarget = Boolean(g.status && dragOverLane === g.status);
                       return (
                         <div
                           key={g.status ?? 'list'}
+                          onDragOver={(e) => {
+                            if (!canEdit || !g.status) return;
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (dragOverLane !== g.status) setDragOverLane(g.status);
+                          }}
+                          onDragLeave={(e) => {
+                            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                              setDragOverLane((prev) => (prev === g.status ? null : prev));
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setDragOverLane(null);
+                            const id = e.dataTransfer.getData('text/plain') || draggedTaskId;
+                            setDraggedTaskId(null);
+                            if (!id || !g.status || !canEdit) return;
+                            const found = taskGroups.flatMap((grp) => grp.rows).find((r) => r.id === id);
+                            if (!found || found.status === g.status) return;
+                            if (g.status === 'blocked') {
+                              setDetailId(found.id);
+                              return;
+                            }
+                            setNotice('');
+                            quickUpdate.mutate({ task: found, status: g.status });
+                          }}
                           className={
                             g.status
-                              ? 'w-[18.5rem] shrink-0 snap-start rounded-xl border border-slate-200 bg-slate-100/70 p-2.5 dark:border-slate-800 dark:bg-slate-900/50'
+                              ? `w-[18.5rem] shrink-0 snap-start rounded-xl border p-2.5 transition-colors ${
+                                  isDropTarget
+                                    ? 'border-indigo-400 bg-indigo-50/70 ring-2 ring-indigo-500/40 dark:border-indigo-500 dark:bg-indigo-950/40'
+                                    : 'border-slate-200 bg-slate-100/70 dark:border-slate-800 dark:bg-slate-900/50'
+                                }`
                               : ''
                           }
                         >
@@ -1969,7 +2038,19 @@ export default function CreativeWorkspace({
                                 <li
                                   key={task.id}
                                   data-status={task.status}
-                                  className="creative-task-card space-y-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-[#111827]"
+                                  draggable={canEdit && !quickUpdate.isPending}
+                                  onDragStart={(e) => {
+                                    setDraggedTaskId(task.id);
+                                    e.dataTransfer.setData('text/plain', task.id);
+                                    e.dataTransfer.effectAllowed = 'move';
+                                  }}
+                                  onDragEnd={() => {
+                                    setDraggedTaskId(null);
+                                    setDragOverLane(null);
+                                  }}
+                                  className={`creative-task-card space-y-2 rounded-xl border border-slate-200 bg-white p-3 transition-opacity dark:border-slate-800 dark:bg-[#111827] ${
+                                    canEdit ? 'cursor-grab active:cursor-grabbing' : ''
+                                  } ${draggedTaskId === task.id ? 'opacity-50' : ''}`}
                                 >
                                   <div className="flex flex-wrap items-center gap-1">
                                     <span className={'rounded px-1.5 py-0.5 text-[10px] font-bold ' + statusColor[task.status]}>
@@ -2186,10 +2267,11 @@ export default function CreativeWorkspace({
             />
           ) : (
             <TaskForm
-              key={editor.row?.id ?? editor.sourceIdea?.id ?? editor.initialPreset?.title ?? 'new-task'}
+              key={editor.row?.id ?? editor.sourceIdea?.id ?? editor.initialRefArticleId ?? editor.initialPreset?.title ?? 'new-task'}
               task={editor.row}
               sourceIdea={editor.sourceIdea}
               initialPreset={editor.initialPreset}
+              initialRefArticleId={editor.initialRefArticleId}
               campaignId={campaignId === 'all' ? null : campaignId}
               campaignList={campaignList}
               defaultUnit={defaultUnit}
@@ -2210,7 +2292,7 @@ export default function CreativeWorkspace({
           [
             { key: 'home', label: 'Beranda', icon: LayoutDashboard, section: 'overview' },
             { key: 'ideas', label: 'Ide', icon: Lightbulb, section: 'ideas' },
-            { key: 'production', label: 'Produksi', icon: ListTodo, section: 'work' },
+            { key: 'production', label: 'Konten', icon: ListTodo, section: 'work' },
             { key: 'channels', label: 'Akun', icon: AtSign, section: 'accounts' },
             { key: 'ai', label: 'AI', icon: Sparkles, section: 'ai' },
           ] as const

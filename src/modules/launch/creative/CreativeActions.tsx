@@ -6,6 +6,8 @@ import { CreativePager, PublicationList } from './CreativeAccounts';
 import { accounts, nudgeTask, publications, recordPublication, taskEvents } from './commandRepository';
 import { channelPlatforms } from './channelRepository';
 import { CopyRichTextContent, CopyScriptViewerModal, stripCopyRichText } from './CopyRichText';
+import { ArticleReferenceCardPreview } from './ArticleReferencePicker';
+import { useArticleReferenceCards } from '../shared/articleReferenceRepository';
 import { advanceTask, approveTask, briefFields, copyFormats, copyTemplates, getTask, outputTypes, PAGE_SIZE, pendingTaskDecisions, platforms, recordRoutineExecution, requestRevision, safeOutputUrl, setTaskChecklistItem, taskRoutineCategories, taskRoutineModes, taskStatuses, type CopyTemplate } from './repository';
 import type { Focus } from './schedule';
 import { ProjectDiscussion } from '../discussion/ProjectDiscussion';
@@ -54,13 +56,12 @@ export function CreativeTaskDetail({ taskId, userId, canEdit, onClose, onChanged
     staleTime: 30_000,
   });
   const attachedTemplate = row?.copy_template_id
-    ? (templatesQuery.data?.find(t => t.id === row.copy_template_id) ??
-       templatesQuery.data?.find(t =>
-         row.title &&
-         (t.title.toLowerCase().includes(row.title.toLowerCase()) ||
-          row.title.toLowerCase().includes(t.title.toLowerCase()))
-       ))
+    ? templatesQuery.data?.find(t => t.id === row.copy_template_id)
     : undefined;
+  const articleCardsQuery = useArticleReferenceCards(null, Boolean(row?.ref_article_id));
+  const linkedArticleCard = row?.ref_article_id
+    ? articleCardsQuery.data?.find(c => c.id === row.ref_article_id) ?? null
+    : null;
   const referenceLinks = Array.from(new Set([
     ...(row?.source_idea?.reference_urls ?? []).map(u => safeOutputUrl(u)).filter((u): u is string => Boolean(u)),
     ...extractUrlsFromText(typeof row?.creative_brief?.references === 'string' ? row.creative_brief.references : ''),
@@ -121,7 +122,9 @@ export function CreativeTaskDetail({ taskId, userId, canEdit, onClose, onChanged
   const accountQuery = useQuery({ queryKey: [...prefix,'accounts','active',unit,accountPage,taskPlatforms], enabled: action === 'publish' && Boolean(row),
     queryFn: ({ signal }) => accounts(unit,accountPage,signal,true,taskPlatforms) });
   const refresh = onChanged;
-  const timestamp = new Date(Date.now() + 7*3600_000).toISOString().slice(0,16);
+  const nowWibInput = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 16);
+  const driveFileIdMatch = finalOutputUrl ? /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/.exec(finalOutputUrl) : null;
+  const isVideoFileUrl = Boolean(finalOutputUrl && /\.(mp4|webm|mov)(\?|#|$)/i.test(finalOutputUrl));
   return <section className="space-y-4 p-5" aria-label="Detail pekerjaan">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div><h2 className="break-words text-xl font-bold">{row?.title ?? 'Detail pekerjaan'}</h2>
@@ -201,6 +204,14 @@ export function CreativeTaskDetail({ taskId, userId, canEdit, onClose, onChanged
       {taskPlatforms && <p className="text-sm text-slate-600 dark:text-slate-300">
         Platform yang memerlukan bukti tayang: {taskPlatforms.map(platform => platforms[platform]).join(', ')}
       </p>}
+      {linkedArticleCard && (
+        <div className="space-y-1">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+            Referensi Produk PATEN Tertaut
+          </p>
+          <ArticleReferenceCardPreview card={linkedArticleCard} canOpenPaten />
+        </div>
+      )}
       {row.brief && (
         <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 text-sm leading-relaxed text-slate-800 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200">
           <p className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Ringkasan Tugas</p>
@@ -311,6 +322,23 @@ export function CreativeTaskDetail({ taskId, userId, canEdit, onClose, onChanged
                   <img src={finalOutputUrl} alt="Pratinjau lampiran hasil" className="max-h-56 w-full object-contain bg-slate-50 dark:bg-slate-950" />
                 </a>
               )}
+              {isVideoFileUrl && (
+                <video
+                  src={finalOutputUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="max-h-72 w-full rounded-lg border border-slate-200 bg-black dark:border-slate-700"
+                />
+              )}
+              {!isImageUrl(finalOutputUrl) && !isVideoFileUrl && driveFileIdMatch && (
+                <iframe
+                  title="Pratinjau Google Drive"
+                  src={`https://drive.google.com/file/d/${driveFileIdMatch[1]}/preview`}
+                  allow="autoplay"
+                  className="h-64 w-full rounded-lg border border-slate-200 bg-slate-950 dark:border-slate-700"
+                />
+              )}
               <p className="truncate text-[11px] font-mono text-slate-500">{finalOutputUrl}</p>
             </div>
           )}
@@ -419,7 +447,7 @@ export function CreativeTaskDetail({ taskId, userId, canEdit, onClose, onChanged
           {accountQuery.data?.slice(0,PAGE_SIZE).map(account => <option key={account.id} value={account.id}>{account.handle} · {channelPlatforms[account.platform]}</option>)}
         </select></Label>
         <Label title="Tautan video / posting publik"><input name="url" type="url" className={field} maxLength={1024} required /></Label>
-        <Label title="Waktu tayang aktual (WIB)"><input name="time" type="datetime-local" className={field} defaultValue={timestamp} max={timestamp} required /></Label>
+        <Label title="Waktu tayang aktual (WIB)"><input name="time" type="datetime-local" className={field} defaultValue={nowWibInput()} required /></Label>
         {accountQuery.isError && <p role="alert" className="text-sm text-red-700">{errorText(accountQuery.error)}</p>}
         {accountQuery.isSuccess && !accountQuery.data.length && <p className="text-sm text-slate-600">Belum ada akun aktif yang cocok dengan unit dan platform tugas. Tambahkan akun di Akun &amp; Performa.</p>}
         <CreativePager page={accountPage} next={(accountQuery.data?.length ?? 0)>PAGE_SIZE} onPage={setAccountPage} />

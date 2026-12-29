@@ -82,6 +82,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [newTargetSampleDate, setNewTargetSampleDate] = useState('');
   const [newTargetReleaseDate, setNewTargetReleaseDate] = useState('');
 
+  const openRescheduleModal = (art: Article) => {
+    setEditingArticle(art);
+    setNewTargetSampleDate(art.targetSampleDate || '');
+    setNewTargetReleaseDate(art.targetReleaseDate || '');
+  };
+
+  const toLocalDateStr = (d: Date) => {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
   // Extract month & year
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -94,9 +107,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const handlePrevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
   const handleNextMonth = () => setCurrentDate(new Date(year, month + 1, 1));
   const handleToday = () => {
-    const todayStr = new Date().toISOString().split('T')[0];
-    setCurrentDate(new Date());
-    setSelectedDateStr(todayStr);
+    const todayWib = jakartaToday();
+    setCurrentDate(new Date(todayWib + 'T12:00:00'));
+    setSelectedDateStr(todayWib);
   };
 
   // Compile all Calendar Events from Articles and Tasks
@@ -217,26 +230,32 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     });
 
     tasks.forEach((t) => {
-      if (t.dueDate) {
-        const matchingArt = articles.find((a) => a.id === t.articleId || a.code === t.articleCode);
-        events.push({
-          id: `task-${t.id}`,
-          articleId: t.articleId || 'art-101',
-          articleCode: t.articleCode || 'ART',
-          articleName: t.articleTitle || t.title,
-          stage: t.stage,
-          businessUnit: matchingArt?.businessUnit || 'GUDSKUY',
-          type: 'task',
-          typeLabel: 'Task Operational',
-          title: `Task: ${t.title}`,
-          date: t.dueDate,
-          health: t.status === 'Blocked' ? 'Blocked' : 'On Track',
-          ownerName: t.picName,
-          status: t.status,
-          colorClass: 'text-purple-900 bg-purple-50 border-purple-200',
-          badgeBg: 'bg-purple-600',
-        });
+      if (!t.dueDate) return;
+      const matchingArt = articles.find((a) => a.id === t.articleId || a.code === t.articleCode);
+      const taskUnit = matchingArt?.businessUnit || '';
+      if (!isAllBusinessUnits(selectedUnitFilter) && taskUnit && taskUnit !== selectedUnitFilter) {
+        return;
       }
+      if (!isAllBusinessUnits(selectedUnitFilter) && !matchingArt) {
+        return;
+      }
+      events.push({
+        id: `task-${t.id}`,
+        articleId: matchingArt?.id || t.articleId || '',
+        articleCode: matchingArt?.code || t.articleCode || 'TASK',
+        articleName: matchingArt?.name || t.articleTitle || t.title,
+        stage: t.stage,
+        businessUnit: taskUnit || 'Umum',
+        type: 'task',
+        typeLabel: 'Task Operational',
+        title: `Task: ${t.title}`,
+        date: t.dueDate,
+        health: t.status === 'Blocked' ? 'Blocked' : 'On Track',
+        ownerName: t.picName,
+        status: t.status,
+        colorClass: 'text-purple-900 bg-purple-50 border-purple-200',
+        badgeBg: 'bg-purple-600',
+      });
     });
 
     return events;
@@ -275,27 +294,24 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     const days = [];
 
     // Prev month padding
+    const todayStr = jakartaToday();
     for (let i = firstDayOfMonth - 1; i >= 0; i--) {
       const dayNum = daysInPrevMonth - i;
       const prevDate = new Date(year, month - 1, dayNum);
-      const dateStr = prevDate.toISOString().split('T')[0];
+      const dateStr = toLocalDateStr(prevDate);
       days.push({
         dayNum,
         dateStr,
         isCurrentMonth: false,
-        isToday: false,
+        isToday: dateStr === todayStr,
         events: filteredEvents.filter((e) => e.date === dateStr),
       });
     }
 
     // Current month days
-    const todayStr = new Date().toISOString().split('T')[0];
     for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
       const dateObj = new Date(year, month, dayNum);
-      const yyyy = dateObj.getFullYear();
-      const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
-      const dd = String(dateObj.getDate()).padStart(2, '0');
-      const dateStr = `${yyyy}-${mm}-${dd}`;
+      const dateStr = toLocalDateStr(dateObj);
 
       days.push({
         dayNum,
@@ -311,12 +327,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     const remainingCells = totalCells - days.length;
     for (let dayNum = 1; dayNum <= remainingCells; dayNum++) {
       const nextDate = new Date(year, month + 1, dayNum);
-      const dateStr = nextDate.toISOString().split('T')[0];
+      const dateStr = toLocalDateStr(nextDate);
       days.push({
         dayNum,
         dateStr,
         isCurrentMonth: false,
-        isToday: false,
+        isToday: dateStr === todayStr,
         events: filteredEvents.filter((e) => e.date === dateStr),
       });
     }
@@ -813,7 +829,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     </span>
 
                     <button
-                      onClick={() => setEditingArticle(art)}
+                      onClick={() => openRescheduleModal(art)}
                       className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-[#087E79] text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                     >
                       <Edit3 className="w-3 h-3" />
@@ -930,7 +946,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 </label>
                 <input
                   type="date"
-                  defaultValue={editingArticle.targetSampleDate}
+                  value={newTargetSampleDate}
                   onChange={(e) => setNewTargetSampleDate(e.target.value)}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#087E79]"
                 />
@@ -942,7 +958,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 </label>
                 <input
                   type="date"
-                  defaultValue={editingArticle.targetReleaseDate}
+                  value={newTargetReleaseDate}
                   onChange={(e) => setNewTargetReleaseDate(e.target.value)}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-[#087E79]"
                 />

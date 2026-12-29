@@ -1,12 +1,12 @@
 /**
- * Product Launch OS 3.0 - Launch Readiness, Marketing Copy & Creative Hub Content Sync Panel
+ * Product Launch OS 4.0 - Launch Readiness, Marketing Copy & Product Reference Pack
+ * Decoupled from Creative Hub: PATEN owns product copy/USP; Creative Hub pulls article references optionally.
  */
 
 import React, { useEffect, useState } from 'react';
-import { ArrowUpRight, CheckCircle2, FileText, Loader2, Plus, Rocket, Send, Sparkles, Tag, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Check, CheckCircle2, Copy, FileText, Loader2, Plus, Rocket, Sparkles, Tag, Trash2 } from 'lucide-react';
 import {
   draftProductSpecWithAi,
-  syncArticleToCreativeWithAi,
   type AiProductSpecDraft,
 } from '@/modules/launch/creative/aiRepository';
 import { Article } from '../../../types';
@@ -24,7 +24,7 @@ export const LaunchPanel: React.FC<LaunchPanelProps> = ({ article, onUpdateArtic
     article.contentAngles || [],
   );
   const [drafting, setDrafting] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const [copiedPack, setCopiedPack] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -102,70 +102,31 @@ export const LaunchPanel: React.FC<LaunchPanelProps> = ({ article, onUpdateArtic
         contentAngles: nextAngles,
         lastUpdated: new Date().toISOString(),
       });
-      setStatusMessage(`AI Gemini berhasil menyusun copywriting, ${nextPoints.length} keunggulan, dan ${d.content_angles.length} rencana konten.`);
+      setStatusMessage(`AI Gemini berhasil menyusun copywriting, ${nextPoints.length} keunggulan produk, dan ${d.content_angles.length} ide sudut konten.`);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Gagal menyusun paket konten launch.');
+      setErrorMessage(err instanceof Error ? err.message : 'Gagal menyusun materi peluncuran.');
     } finally {
       setDrafting(false);
     }
   };
 
-  const handleSyncToCreative = async () => {
-    setSyncing(true);
-    setErrorMessage('');
-    setStatusMessage('');
-    try {
-      const p = article.patternSpecification;
-      const embList = (article.embroiderySpecs || [])
-        .map((e) => `${e.name || e.code} (${e.technique}, ${e.placement}, ${e.widthCm}×${e.heightCm}cm)`)
-        .join('; ');
-      const sidesSummary = (article.sideBriefs || [])
-        .filter((s) => s.summary?.trim() || s.embellishmentCallouts?.trim())
-        .map((s) => `${s.label}: ${s.summary || s.embellishmentCallouts}`)
-        .join(' | ');
-      const patternSummary = [
-        p?.silhouette && `Siluet/Fit: ${p.silhouette}`,
-        p?.collarDetail && `Kerah: ${p.collarDetail}`,
-        p?.sleeveDetail && `Lengan/Hem: ${p.sleeveDetail}`,
-        p?.stitchingSpec && `Jahitan: ${p.stitchingSpec}`,
-        p?.pieces?.length ? `Komponen Pola: ${p.pieces.length} panel (${p.pieces.map((x) => x.partName).filter(Boolean).join(', ')})` : '',
-        embList ? `Detail Bordir/Sablon: ${embList}` : (p?.embellishmentSpec ? `Aksesori/Sablon: ${p.embellishmentSpec}` : ''),
-        sidesSummary ? `Brief Semua Sisi: ${sidesSummary}` : '',
-        p?.notes && `Catatan Pola: ${p.notes}`,
-      ]
-        .filter(Boolean)
-        .join('\n');
-
-      const res = await syncArticleToCreativeWithAi({
-        article_code: article.code,
-        article_name: article.name,
-        business_unit: article.businessUnit,
-        target_release_date: article.targetReleaseDate,
-        copywriting,
-        selling_points: sellingPoints,
-        pattern_summary: patternSummary,
-        content_angles: contentAngles.length ? contentAngles : undefined,
-      });
-
-      onUpdateArticle({
-        ...article,
-        copywriting,
-        sellingPoints,
-        contentAngles,
-        syncedCreativeCampaignId: res.campaign.id,
-        syncedCreativeAt: new Date().toISOString(),
-        lastUpdated: new Date().toISOString(),
-      });
-
-      const skippedInfo = res.tasks_skipped ? ` (${res.tasks_skipped} tugas duplikat dilewati)` : '';
-      setStatusMessage(
-        `Tersinkron ke Creative Hub! Kampanye "${res.campaign.name}" + ${res.tasks_created} tugas baru siap dieksekusi${skippedInfo}.`,
-      );
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Gagal menyinkronkan ke Creative Hub.');
-    } finally {
-      setSyncing(false);
-    }
+  const handleCopyProductSummary = () => {
+    const text = [
+      `[${article.code}] ${article.name}`,
+      article.businessUnit ? `Brand: ${article.businessUnit} · Stage: ${article.stage}` : '',
+      article.targetReleaseDate ? `Target Rilis: ${article.targetReleaseDate}` : '',
+      article.targetPriceMSRP ? `Harga Retail (MSRP): Rp ${article.targetPriceMSRP.toLocaleString('id-ID')}` : '',
+      article.colorways?.length ? `Varian Warna: ${article.colorways.map((c) => c.name).join(', ')}` : '',
+      copywriting ? `\nCopywriting Katalog:\n${copywriting}` : '',
+      sellingPoints.length ? `\nKey Selling Points:\n${sellingPoints.map((p, i) => `${i + 1}. ${p}`).join('\n')}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopiedPack(true);
+      setStatusMessage('Ringkasan produk (USP, Copywriting, Colorway & MSRP) tersalin ke clipboard.');
+      window.setTimeout(() => setCopiedPack(false), 2500);
+    });
   };
 
   return (
@@ -173,7 +134,7 @@ export const LaunchPanel: React.FC<LaunchPanelProps> = ({ article, onUpdateArtic
       <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
         <div className="flex items-center gap-2">
           <Rocket className="w-4 h-4 text-[#087E79]" />
-          <span className="font-bold text-slate-900">Peluncuran Produk, Copywriting &amp; Implementasi Konten</span>
+          <span className="font-bold text-slate-900">Peluncuran Produk, Copywriting &amp; Referensi Tim Konten</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -183,7 +144,7 @@ export const LaunchPanel: React.FC<LaunchPanelProps> = ({ article, onUpdateArtic
             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
           >
             {drafting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-            <span>{drafting ? 'Menyusun AI…' : 'Draft Copy & Konten (AI)'}</span>
+            <span>{drafting ? 'Menyusun AI…' : 'Draft Copy & USP (AI)'}</span>
           </button>
           <span className="text-[11px] font-mono font-bold text-[#087E79]">
             Rilis: {article.targetReleaseDate || '—'}
@@ -196,12 +157,6 @@ export const LaunchPanel: React.FC<LaunchPanelProps> = ({ article, onUpdateArtic
           <span className="inline-flex items-center gap-1.5">
             <CheckCircle2 className="h-4 w-4 shrink-0" /> {statusMessage}
           </span>
-          <a
-            href="/launch/app/creative?section=campaigns"
-            className="inline-flex items-center gap-1 font-bold text-emerald-900 underline"
-          >
-            Buka Creative Hub <ArrowUpRight className="h-3.5 w-3.5" />
-          </a>
         </div>
       )}
 
@@ -282,50 +237,48 @@ export const LaunchPanel: React.FC<LaunchPanelProps> = ({ article, onUpdateArtic
         </div>
       </div>
 
-      {/* Bridge ke Creative Hub: Implementasi Konten */}
-      <div className="p-4 bg-indigo-50/60 rounded-xl border border-indigo-200 space-y-3">
+      {/* Decoupled Reference Pack for Creative Hub */}
+      <div className="p-4 bg-teal-50/50 rounded-xl border border-teal-200 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h4 className="font-bold text-indigo-950 flex items-center gap-1.5">
-              <Send className="w-4 h-4 text-indigo-600" />
-              <span>Sinkronkan ke Implementasi Konten (Creative Hub)</span>
+            <h4 className="font-bold text-teal-950 flex items-center gap-1.5">
+              <Rocket className="w-4 h-4 text-[#087E79]" />
+              <span>Siap Dirujuk oleh Tim Konten (Creative Hub)</span>
             </h4>
-            <p className="text-[11px] text-indigo-900/75 mt-0.5">
-              Otomatis membuat Kampanye Launch &amp; Tugas Produksi Konten (BTS Pola/Bahan, Showcase Fitting Model, Video Launch CTA) di Creative Hub.
+            <p className="text-[11px] text-teal-900/75 mt-0.5">
+              Artikel produksi tetap terpisah di PATEN. Saat tim konten siap membuat materi promosi, mereka dapat memilih artikel ini melalui menu <strong>Referensi Artikel PATEN</strong> di form tugas konten (tanpa mengekspos data HPP/BOM).
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {article.syncedCreativeCampaignId && (
-              <a
-                href="/launch/app/creative?section=campaigns"
-                className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50"
-              >
-                Lihat di Creative Hub <ArrowUpRight className="w-3.5 h-3.5" />
-              </a>
-            )}
             <button
               type="button"
-              disabled={syncing}
-              onClick={() => void handleSyncToCreative()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#087E79] px-3.5 py-2 text-[11px] font-bold text-white hover:bg-[#066864] disabled:opacity-50"
+              onClick={handleCopyProductSummary}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-300 bg-white px-3 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-50"
             >
-              {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              <span>{syncing ? 'Menyinkronkan…' : 'Kirim ke Creative Hub'}</span>
+              {copiedPack ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedPack ? 'Ringkasan Tersalin' : 'Salin USP & Copy'}</span>
             </button>
+            <a
+              href={`/launch/app/creative?section=work&newTaskArticle=${encodeURIComponent(article.id)}`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#087E79] px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#066864]"
+            >
+              <span>Buat Tugas Konten dari Artikel Ini</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </a>
           </div>
         </div>
 
         {contentAngles.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
             {contentAngles.map((angle, i) => (
-              <div key={i} className="rounded-lg border border-indigo-200/80 bg-white p-2.5 space-y-1">
+              <div key={i} className="rounded-lg border border-teal-200/80 bg-white p-2.5 space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <strong className="text-slate-900 truncate">{angle.title}</strong>
-                  <span className="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-indigo-800">
+                  <span className="shrink-0 rounded bg-teal-100 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-teal-800">
                     {angle.platform}
                   </span>
                 </div>
-                <p className="text-[11px] font-semibold text-indigo-700">Hook: “{angle.hook}”</p>
+                <p className="text-[11px] font-semibold text-[#087E79]">Hook: “{angle.hook}”</p>
                 <p className="text-[11px] text-slate-600 line-clamp-2">{angle.brief}</p>
               </div>
             ))}

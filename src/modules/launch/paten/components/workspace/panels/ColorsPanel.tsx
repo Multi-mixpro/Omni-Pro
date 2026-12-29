@@ -3,7 +3,8 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { Palette, Plus, Sparkles, Edit2, X, PackagePlus, Check } from 'lucide-react';
+import { Palette, Plus, Sparkles, Edit2, X, PackagePlus, Check, Star, Loader2 } from 'lucide-react';
+import { draftProductSpecWithAi } from '@/modules/launch/creative/aiRepository';
 import { Article, Colorway, MaterialMaster } from '../../../types';
 import { ConfirmDeleteButton } from '../../shared/ConfirmDeleteButton';
 import { getColorHexFromName } from '../../../utils/colorUtils';
@@ -22,8 +23,70 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ article, onUpdateArtic
   const [newSecondaryHex, setNewSecondaryHex] = useState('#E2E8F0');
   const [comboNotes, setComboNotes] = useState('');
   const [newPantone, setNewPantone] = useState('');
-  const [isSampleColor, _setIsSampleColor] = useState(false);
+  const [isSampleColor, setIsSampleColor] = useState(false);
   const [selectedMaterialFilter, setSelectedMaterialFilter] = useState('ALL');
+  const [aiColorBusy, setAiColorBusy] = useState(false);
+  const [aiColorNotice, setAiColorNotice] = useState('');
+  const [aiColorError, setAiColorError] = useState('');
+
+  const handleToggleSampleColor = (cwId: string) => {
+    onUpdateArticle({
+      ...article,
+      colorways: (article.colorways || []).map((c) => ({
+        ...c,
+        isSampleColor: c.id === cwId ? !c.isSampleColor : false,
+      })),
+      lastUpdated: new Date().toISOString(),
+    });
+  };
+
+  const handleAiSuggestColorways = async () => {
+    setAiColorBusy(true);
+    setAiColorNotice('');
+    setAiColorError('');
+    try {
+      const res = await draftProductSpecWithAi({
+        article_code: article.code,
+        article_name: article.name,
+        category: article.category,
+        sub_category: article.subCategory,
+        business_unit: article.businessUnit,
+        gender_target: article.genderTarget,
+        brief_intent: article.briefIntent,
+        target_user: article.targetUserDescription,
+        materials: (article.materials ?? []).map((m) => m.materialName),
+        colorways: (article.colorways ?? []).map((c) => c.name),
+        size_set: article.sizeSet,
+      });
+      const recs = res.result.recommended_colorways || [];
+      const existingLower = new Set((article.colorways || []).map((c) => c.name.trim().toLowerCase()));
+      const additions: Colorway[] = recs
+        .filter((r) => r.name && !existingLower.has(r.name.trim().toLowerCase()))
+        .map((r, idx) => ({
+          id: crypto.randomUUID(),
+          code: (r.code || `CW-${idx + 1}`).toUpperCase().slice(0, 10),
+          name: r.name.trim(),
+          hex: /^#[0-9a-f]{6}$/i.test(r.hex || '') ? r.hex : '#1E293B',
+          secondaryHex: r.secondary_hex && /^#[0-9a-f]{6}$/i.test(r.secondary_hex) ? r.secondary_hex : undefined,
+          comboPartsNote: r.combo_parts_note || undefined,
+          isSampleColor: (article.colorways?.length || 0) === 0 && idx === 0,
+        }));
+      if (additions.length === 0) {
+        setAiColorNotice('Semua rekomendasi warna Gemini sudah ada di daftar artikel ini.');
+      } else {
+        onUpdateArticle({
+          ...article,
+          colorways: [...(article.colorways || []), ...additions],
+          lastUpdated: new Date().toISOString(),
+        });
+        setAiColorNotice(`Gemini AI menambahkan ${additions.length} varian warna komersial baru.`);
+      }
+    } catch (err) {
+      setAiColorError(err instanceof Error ? err.message : 'Gagal mengembangkan varian warna dengan AI.');
+    } finally {
+      setAiColorBusy(false);
+    }
+  };
 
   // Edit State
   const [editingCwId, setEditingCwId] = useState<string | null>(null);
@@ -174,17 +237,31 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ article, onUpdateArtic
 
   return (
     <div className="space-y-4 text-xs text-slate-900">
-      {/* Header Summary & SKU Counter */}
-      <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
+      {/* Header Summary, AI Developer & SKU Counter */}
+      <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
         <div className="flex items-center gap-2">
           <Palette className="w-4 h-4 text-[#087E79]" />
           <span className="font-bold text-slate-900">Total Varian Warna ({article.colorways?.length || 0})</span>
+          <span className="rounded-full bg-teal-100 px-2 py-0.5 font-mono text-[10px] font-bold text-[#087E79]">
+            {totalSKUs} SKU ({article.sizeSet?.length || 0} Size)
+          </span>
         </div>
-        <div className="flex items-center gap-2 font-mono font-bold text-[#087E79]">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>{totalSKUs} SKU Kombinasi Terbentuk ({article.sizeSet?.length || 0} Size)</span>
-        </div>
+        <button
+          type="button"
+          disabled={aiColorBusy}
+          onClick={() => void handleAiSuggestColorways()}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+        >
+          {aiColorBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+          <span>{aiColorBusy ? 'Menyusun Warna AI…' : 'Kembangkan Varian Warna (Gemini AI)'}</span>
+        </button>
       </div>
+      {aiColorNotice && (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800">{aiColorNotice}</p>
+      )}
+      {aiColorError && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">{aiColorError}</p>
+      )}
 
       {/* Sync from Master Material Colors */}
       {catalogColors.length > 0 && (
@@ -363,43 +440,59 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ article, onUpdateArtic
               key={cw.id}
               className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between gap-2 shadow-2xs group hover:border-[#087E79] transition-colors"
             >
-              <div className="flex items-center gap-3">
-                {/* Combination Color Swatch Badge */}
-                <div className="relative shrink-0">
-                  <span
-                    className="w-8 h-8 rounded-full border-2 border-slate-200 shadow-xs inline-block overflow-hidden"
-                    style={{ backgroundColor: cw.hex }}
-                  >
-                    {cw.secondaryHex && (
-                      <span
-                        className="w-full h-1/2 block absolute bottom-0 left-0 border-t border-white/40"
-                        style={{ backgroundColor: cw.secondaryHex }}
-                      />
-                    )}
-                  </span>
-                </div>
+              <div className="flex items-center gap-3 min-w-0">
+                {/* Swatch Photo or Combination Color Swatch Badge */}
+                {cw.swatchImage ? (
+                  <img
+                    src={cw.swatchImage}
+                    alt={cw.name}
+                    className="w-10 h-10 rounded-lg border border-slate-200 object-cover shrink-0 bg-slate-50"
+                  />
+                ) : (
+                  <div className="relative shrink-0">
+                    <span
+                      className="w-8 h-8 rounded-full border-2 border-slate-200 shadow-xs inline-block overflow-hidden"
+                      style={{ backgroundColor: cw.hex }}
+                    >
+                      {cw.secondaryHex && (
+                        <span
+                          className="w-full h-1/2 block absolute bottom-0 left-0 border-t border-white/40"
+                          style={{ backgroundColor: cw.secondaryHex }}
+                        />
+                      )}
+                    </span>
+                  </div>
+                )}
 
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-bold text-slate-900">{cw.name}</span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-bold text-slate-900 truncate">{cw.name}</span>
                     {cw.isSampleColor && (
                       <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-100 text-[#087E79]">
-                        Sample
+                        Sample Utama
                       </span>
                     )}
                   </div>
                   <div className="text-[10px] text-slate-500 font-mono">
-                    {cw.code} {cw.pantone && `· Pantone ${cw.pantone}`}
+                    {article.code}-{cw.code} {cw.pantone && `· Pantone ${cw.pantone}`}
                   </div>
                   {cw.comboPartsNote && (
-                    <div className="text-[10px] text-teal-700 font-medium italic mt-0.5">
+                    <div className="text-[10px] text-teal-700 font-medium italic mt-0.5 line-clamp-2">
                       {cw.comboPartsNote}
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleToggleSampleColor(cw.id)}
+                  className={`p-1.5 rounded-lg transition-colors ${cw.isSampleColor ? 'text-amber-500 bg-amber-50' : 'text-slate-400 hover:text-amber-500'}`}
+                  title={cw.isSampleColor ? 'Warna Sample Utama' : 'Jadikan Warna Sample Utama'}
+                >
+                  <Star className={`w-3.5 h-3.5 ${cw.isSampleColor ? 'fill-amber-400' : ''}`} />
+                </button>
                 <button
                   onClick={() => {
                     setEditingCwId(cw.id);
@@ -428,15 +521,26 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ article, onUpdateArtic
             <Palette className="w-4 h-4" />
             <span>Tambah Colorway / Varian Warna Baru (Kombinasi Jaket/Baju)</span>
           </h4>
-          <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isCombination}
-              onChange={(e) => setIsCombination(e.target.checked)}
-              className="rounded text-[#087E79] focus:ring-[#087E79]"
-            />
-            <span>Model Warna Kombinasi (Multi-Color)</span>
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isSampleColor}
+                onChange={(e) => setIsSampleColor(e.target.checked)}
+                className="rounded text-[#087E79] focus:ring-[#087E79]"
+              />
+              <span>Warna Sample</span>
+            </label>
+            <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isCombination}
+                onChange={(e) => setIsCombination(e.target.checked)}
+                className="rounded text-[#087E79] focus:ring-[#087E79]"
+              />
+              <span>Model Warna Kombinasi (Multi-Color)</span>
+            </label>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center">

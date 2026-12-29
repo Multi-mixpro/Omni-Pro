@@ -51,20 +51,38 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ articles }) => {
   });
 
   const handleExportCSV = () => {
-    const headers = 'Kode,Nama Artikel,Kategori,Unit Bisnis,Tahap,Kesehatan,HPP Kalkulasi,MSRP Target\n';
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = 'Kode,Nama Artikel,Kategori,Unit Bisnis,Tahap,Kesehatan,HPP/Unit,MSRP Target,Qty Rencana,Total Modal HPP,Potensi Omzet,Gross Margin %\n';
     const rows = articles
-      .map(
-        (a) =>
-          `"${a.code}","${a.name}","${a.category}","${a.businessUnit}","${a.stage}","${a.scheduleHealth}",${a.calculatedHPP},${a.targetPriceMSRP}`
-      )
+      .map((a) => {
+        const qty = productionQuantity(a);
+        const hpp = a.calculatedHPP || 0;
+        const msrp = a.targetPriceMSRP || 0;
+        const margin = msrp > 0 ? (((msrp - hpp) / msrp) * 100).toFixed(1) : '0.0';
+        return [
+          esc(a.code),
+          esc(a.name),
+          esc(a.category),
+          esc(a.businessUnit),
+          esc(a.stage),
+          esc(a.scheduleHealth),
+          hpp,
+          msrp,
+          qty,
+          hpp * qty,
+          msrp * qty,
+          margin,
+        ].join(',');
+      })
       .join('\n');
 
-    const blob = new Blob([headers + rows], { type: 'text/csv' });
+    const blob = new Blob(['\uFEFF' + headers + rows], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = `PLOS_Executive_Report_${new Date().toISOString().split('T')[0]}.csv`;
     link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     setCopiedReport(true);
     setTimeout(() => setCopiedReport(false), 3000);
@@ -106,11 +124,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ articles }) => {
         </div>
 
         <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-1 shadow-2xs">
-          <span className="text-[11px] font-bold text-slate-500">Total Komitmen HPP</span>
+          <span className="text-[11px] font-bold text-slate-500">Total Modal Produksi (Qty × HPP)</span>
           <span className="text-xl font-black text-[#087E79] block font-mono">
-            {formatIDR(totalCalculatedHPP)}
+            {formatIDR(totalProjectedCost)}
           </span>
-          <span className="text-[10px] text-slate-500 block">Akumulasi seluruh bahan & CMT</span>
+          <span className="text-[10px] text-slate-500 block">
+            {totalProjectedCost > 0
+              ? `Rata-rata HPP/pcs: ${formatIDR(Math.round(totalCalculatedHPP / Math.max(1, articles.filter((a) => (a.calculatedHPP || 0) > 0).length)))}`
+              : 'Isi Stock Matrix / Batch untuk hitung total modal'}
+          </span>
         </div>
 
         <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-1 shadow-2xs">

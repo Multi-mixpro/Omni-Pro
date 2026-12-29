@@ -235,7 +235,14 @@ export function SettingsPage({ variant = 'launch' }: { variant?: 'launch' | 'cre
   });
 
   const currentMember = members.data?.find(person => person.id === auth.data?.profile?.id);
-  const isOwnerRole = isAdmin && (!currentMember?.role_code || currentMember.role_code === 'owner');
+  if (isAdmin && members.isPending && !currentMember) {
+    return (
+      <div className="max-w-6xl mx-auto p-6 text-center text-xs text-slate-500">
+        Memuat pengaturan akses…
+      </div>
+    );
+  }
+  const isOwnerRole = isAdmin && (currentMember?.role_code === 'owner' || (!members.isPending && !currentMember?.role_code));
 
   if (!isOwnerRole) {
     return (
@@ -291,29 +298,10 @@ export function SettingsPage({ variant = 'launch' }: { variant?: 'launch' | 'cre
       const trimmed = rawMessage.trim();
       const isEmptyObject = !trimmed || trimmed === '{}' || trimmed === '[]' || trimmed === 'null' || trimmed === '[object Object]';
       const message = isEmptyObject
-        ? 'Database Supabase menolak pembuatan user baru karena izin fungsi trigger (handle_new_auth_user) tercabut. Jalankan SQL perbaikan trigger di bawah ini pada Supabase SQL Editor.'
+        ? 'Pembuatan user baru ditolak oleh konfigurasi trigger autentikasi database. Hubungi administrator sistem untuk verifikasi fungsi provision user.'
         : trimmed;
-      const sqlFix = typeof err?.sql_fix === 'string' && err.sql_fix
-        ? err.sql_fix
-        : (isEmptyObject || message.includes('handle_new_auth_user'))
-        ? [
-            'GRANT USAGE ON SCHEMA public TO supabase_auth_admin, postgres, service_role;',
-            'CREATE OR REPLACE FUNCTION public.handle_new_auth_user()',
-            'RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth, pg_temp AS $$',
-            'BEGIN',
-            '  BEGIN',
-            '    PERFORM public.provision_auth_user(new.id);',
-            '  EXCEPTION WHEN OTHERS THEN',
-            '    NULL;',
-            '  END;',
-            '  RETURN new;',
-            'END; $$;',
-            'GRANT EXECUTE ON FUNCTION public.handle_new_auth_user() TO supabase_auth_admin, postgres, service_role, authenticated, anon;',
-            'GRANT EXECUTE ON FUNCTION public.provision_auth_user(uuid) TO supabase_auth_admin, postgres, service_role, authenticated, anon;',
-          ].join('\n')
-        : null;
       setCreateError(message);
-      setCreateSqlFix(sqlFix);
+      setCreateSqlFix(null);
     }
   }
 
@@ -323,6 +311,7 @@ export function SettingsPage({ variant = 'launch' }: { variant?: 'launch' | 'cre
     try {
       await updateUser.mutateAsync(editDraft);
     } catch (reason) {
+      setMemberFeedbackTone('error');
       setMemberFeedback(reason instanceof Error ? reason.message : 'Data pengguna gagal diperbarui.');
     }
   }

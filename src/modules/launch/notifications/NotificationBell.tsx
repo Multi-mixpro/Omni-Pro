@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -89,6 +89,10 @@ export interface NotificationBellProps {
   onTestAlarmSound?: () => void;
   canEscalate?: boolean;
   businessUnitId?: string | null;
+  workspaceScope?: 'launch' | 'creative' | 'all';
+  onChangeWorkspaceScope?: (scope: 'launch' | 'creative' | 'all') => void;
+  canViewAllWorkspaces?: boolean;
+  currentWorkspace?: 'launch' | 'creative';
   buttonClassName?: string;
   compact?: boolean;
 }
@@ -116,6 +120,10 @@ export function NotificationBell({
   onTestAlarmSound,
   canEscalate = false,
   businessUnitId,
+  workspaceScope,
+  onChangeWorkspaceScope,
+  canViewAllWorkspaces = false,
+  currentWorkspace,
   buttonClassName,
 }: NotificationBellProps) {
   const [open, setOpen] = useState(false);
@@ -131,12 +139,14 @@ export function NotificationBell({
   const badgeCount = totalAlarms > 0 ? totalAlarms : countsByCategory.all;
   const hasCritical = criticalCount > 0;
 
+  const prevOpenRef = useRef(false);
   useEffect(() => {
-    if (open) {
+    if (open && !prevOpenRef.current) {
       setTab(activeAlarms.length > 0 ? 'alarm' : 'all');
       setEscalationNotice('');
       setEscalationError('');
     }
+    prevOpenRef.current = open;
   }, [open, activeAlarms.length]);
 
   const filteredItems = useMemo(() => {
@@ -322,6 +332,39 @@ export function NotificationBell({
             </div>
           </div>
 
+          {/* Workspace Scope Switcher (Strict per-workspace default; dual-workspace users can opt-in to All) */}
+          {canViewAllWorkspaces && currentWorkspace && onChangeWorkspaceScope && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900/70">
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Cakupan Alarm:
+              </span>
+              <div className="inline-flex rounded-lg bg-white p-0.5 border border-slate-200 dark:border-slate-700 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => onChangeWorkspaceScope(currentWorkspace)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                    workspaceScope !== 'all'
+                      ? 'bg-slate-900 text-white dark:bg-indigo-600'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  {currentWorkspace === 'launch' ? 'PATEN Saja' : 'Creative Hub Saja'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeWorkspaceScope('all')}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                    workspaceScope === 'all'
+                      ? 'bg-slate-900 text-white dark:bg-indigo-600'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  Semua Ruang
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* 1-Click Telegram Batch Escalation for Active Alarms */}
           {canEscalate && activeAlarms.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-2 dark:border-rose-500/30 dark:bg-rose-500/10">
@@ -452,14 +495,27 @@ export function NotificationBell({
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center justify-between gap-1">
-                          <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${pillClass}`}>
-                            {item.badgeLabel}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${pillClass}`}>
+                              {item.badgeLabel}
+                            </span>
+                            {workspaceScope === 'all' && (
+                              <span
+                                className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${
+                                  item.workspace === 'launch'
+                                    ? 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200'
+                                    : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200'
+                                }`}
+                              >
+                                {item.workspace === 'launch' ? 'PATEN' : 'Creative'}
+                              </span>
+                            )}
+                          </div>
                           <span className="font-mono text-[10px] text-slate-400">
                             {formatRelativeTime(item.createdAt)}
                           </span>
                         </div>
-                        <p className="mt-1 truncate text-xs font-bold text-slate-900 dark:text-slate-100">
+                        <p className="mt-1 line-clamp-2 text-xs font-bold text-slate-900 dark:text-slate-100">
                           {item.title}
                         </p>
                         <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-600 dark:text-slate-400">

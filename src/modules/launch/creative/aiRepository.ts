@@ -295,6 +295,20 @@ export interface AiProductSpecDraft {
     brief: string;
     deliverable: string;
   }>;
+  recommended_colorways?: Array<{
+    code: string;
+    name: string;
+    hex: string;
+    secondary_hex?: string;
+    combo_parts_note: string;
+  }>;
+  recommended_cost_components?: Array<{
+    name: string;
+    category: 'CMT & Service' | 'Packaging & Logistics' | 'Overhead';
+    amount: number;
+  }>;
+  recommended_target_hpp?: number;
+  recommended_target_msrp?: number;
 }
 
 export function draftProductSpecWithAi(input: {

@@ -421,6 +421,20 @@ export interface ProductSpecDraftResult {
     brief: string;
     deliverable: string;
   }>;
+  recommended_colorways: Array<{
+    code: string;
+    name: string;
+    hex: string;
+    secondary_hex?: string;
+    combo_parts_note: string;
+  }>;
+  recommended_cost_components: Array<{
+    name: string;
+    category: 'CMT & Service' | 'Packaging & Logistics' | 'Overhead';
+    amount: number;
+  }>;
+  recommended_target_hpp: number;
+  recommended_target_msrp: number;
 }
 
 export async function draftProductSpecWithGemini(
@@ -435,6 +449,7 @@ export async function draftProductSpecWithGemini(
       ? 'Produk ini BUKAN baju standar (tas/topi/aksesori/produk khusus). Sesuaikan detail panel pola, konstruksi jahitan, bordir/patch/emboss, dan brief 6 sisi secara akurat untuk kategori produk tersebut.'
       : 'Susun spesifikasi TECH PACK PABRIK yang siap produksi: konstruksi jahitan (obras 4 benang, overdeck 2 jarum, rantai pundak, bartack, seam allowance cm, toleransi susut), daftar lengkap panel/potongan pola pakaian (pattern_pieces: 5–8 komponen pola utama dengan jumlah potong per pcs & arah serat), detail pola bordir/sablon/label (embroidery_specs: 2–3 titik penempatan akurat dalam cm, ukuran L×T cm, estimasi stitch count / screen mesh, benang/tinta, backing stabilizer, dan estimasi ongkos Rupiah/pcs), serta brief teknis 6 sisi lengkap (front, back, left_side, right_side, inside, detail_packaging).',
     'Berikan estimasi konsumsi material per pcs yang realistis (contoh: T-Shirt ~1.15-1.45m, Hoodie ~1.7-2.1m, Jaket ~1.8-2.3m, Celana ~1.3-1.6m, Tas/Topi ~0.4-0.9m) dan efisiensi marker 78-88%.',
+    'WAJIB lengkapi juga: (1) recommended_colorways (3-4 warna komersial Indonesia dengan kode 3-7 huruf, hex valid, optional secondary_hex jika 2-tone, dan combo_parts_note), (2) recommended_cost_components (estimasi realistis ongkos pabrik Indonesia: CMT Potong/Jahit, Hangtag & Frosted Polybag, Finishing/QC dalam Rupiah per pcs), serta (3) recommended_target_hpp dan recommended_target_msrp (harga jual retail >= 2.2x HPP, dibulatkan ke Rp X9.000).',
     'Buat 3-4 content_angles yang berbeda (1. BTS Bahan, Pola & Bordir, 2. Detail Model & Fitting 360°, 3. Hook Launch & CTA Order) dalam Bahasa Indonesia.',
   ].join('\n');
 
@@ -575,6 +590,34 @@ export async function draftProductSpecWithGemini(
           required: ['title', 'platform', 'hook', 'brief', 'deliverable'],
         },
       },
+      recommended_colorways: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            code: { type: 'string' },
+            name: { type: 'string' },
+            hex: { type: 'string' },
+            secondary_hex: { type: 'string' },
+            combo_parts_note: { type: 'string' },
+          },
+          required: ['code', 'name', 'hex', 'combo_parts_note'],
+        },
+      },
+      recommended_cost_components: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            category: { type: 'string', enum: ['CMT & Service', 'Packaging & Logistics', 'Overhead'] },
+            amount: { type: 'number' },
+          },
+          required: ['name', 'category', 'amount'],
+        },
+      },
+      recommended_target_hpp: { type: 'number' },
+      recommended_target_msrp: { type: 'number' },
     },
     required: [
       'silhouette',
@@ -595,6 +638,10 @@ export async function draftProductSpecWithGemini(
       'copywriting',
       'selling_points',
       'content_angles',
+      'recommended_colorways',
+      'recommended_cost_components',
+      'recommended_target_hpp',
+      'recommended_target_msrp',
     ],
   };
 

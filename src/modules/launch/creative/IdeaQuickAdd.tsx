@@ -39,7 +39,6 @@ function detectPlatformFromUrl(url: string): Idea['platform'] {
 
 export function IdeaQuickAdd({ unit, onSaved }: { unit: string; onSaved: (title: string) => void }) {
   const units = useWorkspaceUnits();
-  const themesQuery = useContentThemes(unit);
   const fixedUnit = unit !== 'all' && unit !== 'unassigned' ? unit : '';
   const [links, setLinks] = useState('');
   const [title, setTitle] = useState('');
@@ -52,23 +51,32 @@ export function IdeaQuickAdd({ unit, onSaved }: { unit: string; onSaved: (title:
   const unitId =
     fixedUnit ||
     (activeUnits.some((row) => row.id === chosenUnit) ? chosenUnit : activeUnits.length === 1 ? activeUnits[0].id : '');
+  const themesQuery = useContentThemes(unitId || unit);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    const urls = [...new Set(extractLinks(links).map(safeOutputUrl).filter(Boolean))];
-    if (!urls.length) return setError('Tempel minimal satu tautan http atau https.');
+    const rawInput = links.trim();
+    const urls = [...new Set(extractLinks(rawInput).map(safeOutputUrl).filter(Boolean))];
+    const textFallbackTitle = !urls.length ? rawInput : '';
+    if (!urls.length && !title.trim() && !textFallbackTitle) {
+      return setError('Tulis judul ide atau tempel tautan referensi (http/https).');
+    }
     if (urls.length > 5) return setError('Maksimal 5 tautan per ide.');
     if (urls.some((url) => url.length > 1024)) return setError('Ada tautan yang lebih panjang dari 1024 karakter.');
     if (!unitId) return setError('Pilih unit bisnis untuk ide ini.');
     setBusy(true);
     setError('');
     try {
-      const finalTitle = (title.trim() || (await titleFor(urls[0]))).slice(0, 160);
+      const finalTitle = (
+        title.trim() ||
+        textFallbackTitle ||
+        (urls[0] ? await titleFor(urls[0]) : 'Ide Konten Baru')
+      ).slice(0, 160);
       await saveIdea({
         title: finalTitle,
-        brief: '',
-        platform: detectPlatformFromUrl(urls[0]),
+        brief: textFallbackTitle && title.trim() ? textFallbackTitle : '',
+        platform: urls[0] ? detectPlatformFromUrl(urls[0]) : 'tiktok',
         additional_platforms: [],
         content_theme: theme,
         reference_urls: urls,
@@ -106,25 +114,25 @@ export function IdeaQuickAdd({ unit, onSaved }: { unit: string; onSaved: (title:
             value={links}
             onFocus={() => setExpanded(true)}
             onChange={(event) => setLinks(event.target.value)}
-            aria-label="Tautan referensi"
-            placeholder="Tempel link YouTube Shorts, TikTok, IG Reels… lalu Enter"
+            aria-label="Tautan referensi atau judul ide cepat"
+            placeholder="Tempel link Shorts/TikTok/Reels ATAU ketik ide langsung… lalu Enter"
           />
         </div>
-        <button type="submit" className={`${primary} !h-9 shrink-0 !px-3 !text-xs`} disabled={busy || !links.trim()}>
+        <button type="submit" className={`${primary} !h-9 shrink-0 !px-3 !text-xs`} disabled={busy || (!links.trim() && !title.trim())}>
           <Plus size={14} aria-hidden="true" />
           <span>{busy ? 'Menyimpan…' : 'Simpan'}</span>
         </button>
       </div>
 
       {showDetails && (
-        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className={`mt-2 grid grid-cols-1 gap-2 ${fixedUnit ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
           <input
             className={`${field} !h-8 !py-1 !text-xs`}
             value={title}
             maxLength={160}
             onChange={(event) => setTitle(event.target.value)}
             aria-label="Judul ide (opsional)"
-            placeholder="Judul (opsional, auto dari link)"
+            placeholder="Judul (opsional, auto dari link/teks)"
           />
           <select
             className={`${field} !h-8 !py-1 !text-xs`}

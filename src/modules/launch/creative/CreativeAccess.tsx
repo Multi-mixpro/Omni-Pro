@@ -200,11 +200,11 @@ function AccessSwitches({ userId, roles }: { userId: string; roles: RoleOption[]
 
   const change = useMutation({
     mutationFn: async ({ code, allowed, dbSync }: { code: AccessVariableCode; allowed: boolean | null; dbSync: boolean }) => {
-      setLocalUserOverride(selected, code, allowed);
-      if (dbSync && (code === 'creative.view' || code === 'creative.edit' || code === 'creative.tasks.remove')) {
-        const { error } = await supabase.rpc('set_creative_user_access', { p_user: selected, p_code: code, p_allowed: allowed });
-        if (error && error.code !== 'PGRST202') throw error;
+      if (!dbSync || !(code === 'creative.view' || code === 'creative.edit' || code === 'creative.tasks.remove')) {
+        throw new Error('Izin ini mengikuti role Supabase dan diubah melalui menu Pengaturan & Akses (PATEN).');
       }
+      const { error } = await supabase.rpc('set_creative_user_access', { p_user: selected, p_code: code, p_allowed: allowed });
+      if (error) throw error;
     },
     onMutate: () => setNotice(''),
     onSuccess: async () => {
@@ -213,7 +213,7 @@ function AccessSwitches({ userId, roles }: { userId: string; roles: RoleOption[]
         client.invalidateQueries({ queryKey: key }),
         client.invalidateQueries({ queryKey: ['creative', userId, 'team'] }),
       ]);
-      setNotice('Saklar izin pengguna berhasil disimpan.');
+      setNotice('Saklar izin database Supabase berhasil disimpan.');
     },
   });
 
@@ -352,12 +352,13 @@ function AccessSwitches({ userId, roles }: { userId: string; roles: RoleOption[]
                     role="switch"
                     aria-label={label}
                     aria-checked={effectiveAllowed}
-                    disabled={Boolean(prerequisite || locked || change.isPending || code === 'launch.admin')}
+                    disabled={Boolean(!dbSync || prerequisite || locked || change.isPending)}
+                    title={!dbSync ? 'Izin ini dikunci mengikuti Role Supabase — ubah role pengguna di Pengaturan & Akses.' : undefined}
                     className={
                       'inline-flex min-h-9 min-w-20 items-center justify-between gap-2 rounded-full px-3 text-xs font-bold transition-colors disabled:opacity-50 ' +
-                      (effectiveAllowed ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-800')
+                      (effectiveAllowed ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200')
                     }
-                    onClick={() => change.mutate({ code, allowed: !effectiveAllowed, dbSync })}
+                    onClick={() => dbSync && change.mutate({ code, allowed: !effectiveAllowed, dbSync })}
                   >
                     <span
                       aria-hidden="true"

@@ -219,12 +219,18 @@ export function CreativeAiAssistant({
     if (!scriptRes || !canEdit) return;
     setActionBusy('copy'); setErr(''); setOkNotice('');
     try {
+      const lowerUrl = scriptUrl.trim().toLowerCase();
+      const detectedPlatform: 'tiktok' | 'youtube' | 'instagram' = lowerUrl.includes('tiktok.com')
+        ? 'tiktok'
+        : lowerUrl.includes('youtube.com') || lowerUrl.includes('youtu.be')
+          ? 'youtube'
+          : 'instagram';
       await saveCopyTemplate({
         title: scriptRes.title.slice(0, 140),
         description: `${mode} · VO: ${scriptRes.recommended_voice} · Anchor: ${scriptRes.twist_anchor_word}`,
         format: 'script',
         output_type: 'video',
-        platform: 'instagram',
+        platform: detectedPlatform,
         body: formatScriptBody(scriptRes),
         business_unit_id: unitParam,
       });
@@ -251,6 +257,7 @@ export function CreativeAiAssistant({
         script_payload: scriptRes,
       });
       void client.invalidateQueries({ queryKey: ['creative', 'render-jobs'] });
+      void client.invalidateQueries({ queryKey: ['creative'] });
       setOkNotice(`Berhasil masuk Antrean Render (VO: ${scriptRes.recommended_voice}) & otomatis dibuatkan tugas produksi!`);
     } catch (e) {
       setErr(errorText(e));

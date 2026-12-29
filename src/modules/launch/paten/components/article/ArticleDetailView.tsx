@@ -4,7 +4,9 @@
 
 import React from 'react';
 import {
+  EyeOff,
   Printer,
+  ShieldCheck,
 } from 'lucide-react';
 import { Article } from '../../types';
 import { formatIDR, calculateBOMTotal, calculateHPP, calculateMarginPercent } from '../../utils/calculations';
@@ -18,6 +20,7 @@ interface ArticleDetailViewProps {
 
 export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article }) => {
   const [copiedLink, setCopiedLink] = React.useState(false);
+  const [vendorMode, setVendorMode] = React.useState(false);
 
   const handlePrint = () => {
     window.print();
@@ -63,13 +66,27 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setVendorMode((v) => !v)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${
+              vendorMode
+                ? 'border-amber-300 bg-amber-50 text-amber-800'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+            title="Sembunyikan HPP, Harga Jual & Margin saat cetak/kirim ke konveksi"
+          >
+            {vendorMode ? <EyeOff className="w-3.5 h-3.5" /> : <ShieldCheck className="w-3.5 h-3.5 text-[#087E79]" />}
+            <span>{vendorMode ? 'Mode Vendor (HPP Disembunyikan)' : 'Mode Internal (Tampil HPP)'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => void handleCopyShareLink()}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"
           >
             {copiedLink ? (
               <span className="text-emerald-700 font-bold">✓ Link Tersalin!</span>
             ) : (
-              <span>Salin Link Techpack Digital</span>
+              <span>Salin Link Techpack</span>
             )}
           </button>
 
@@ -79,7 +96,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#087E79] text-white text-xs font-bold hover:bg-[#066864] transition-colors shadow-2xs"
           >
             <Printer className="w-4 h-4" />
-            <span>Cetak / Ekspor Tech Pack PDF</span>
+            <span>{vendorMode ? 'Cetak PDF Vendor (Tanpa HPP)' : 'Cetak Tech Pack PDF'}</span>
           </button>
         </div>
       </div>
@@ -556,22 +573,27 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
           )}
         </div>
 
-        {/* 7. HPP & Price Summary */}
+        {/* 7. HPP & Price Summary (Hidden automatically in Vendor Mode) */}
+        {!vendorMode && (
         <div className="space-y-3 pt-4 border-t border-slate-200">
           <h3 className="font-extrabold text-sm text-slate-900 uppercase border-b border-slate-200 pb-1">
-            7. Ringkasan HPP & Struktur Harga Jual
+            7. Ringkasan HPP &amp; Struktur Harga Jual (Internal)
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
             <h4 className="font-extrabold text-xs text-slate-900 uppercase">Ringkasan HPP Produksi</h4>
             <div className="space-y-1.5 text-xs">
               <div className="flex justify-between">
-                <span className="text-slate-500">BOM Material & Trimming</span>
+                <span className="text-slate-500">BOM Material &amp; Trimming</span>
                 <span className="font-mono font-semibold text-slate-900">{formatIDR(bomTotal)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">CMT & Service Subtotal</span>
+                <span className="text-slate-500">CMT &amp; Service Subtotal</span>
                 <span className="font-mono font-semibold text-slate-900">{formatIDR(otherCosts)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Target HPP Awal</span>
+                <span className="font-mono font-semibold text-slate-700">{article.targetHPP > 0 ? formatIDR(article.targetHPP) : '—'}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-slate-200 font-extrabold text-sm text-slate-900">
                 <span>HPP PRODUKSI TERHITUNG:</span>
@@ -581,14 +603,22 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
           </div>
 
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-            <h4 className="font-extrabold text-xs text-slate-900 uppercase">Struktur Harga Jual & Margin</h4>
+            <h4 className="font-extrabold text-xs text-slate-900 uppercase">Struktur Harga Jual &amp; Margin</h4>
             <div className="space-y-1.5 text-xs">
               <div className="flex justify-between">
                 <span className="text-slate-500">MSRP / Harga Retail</span>
                 <span className="font-mono font-bold text-slate-900">{formatIDR(article.targetPriceMSRP)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Projected Gross Margin %</span>
+                <span className="text-slate-500">Harga Reseller (70%)</span>
+                <span className="font-mono font-semibold text-slate-700">{formatIDR(article.priceSimulation?.resellerPrice || Math.round(article.targetPriceMSRP * 0.7))}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Harga Grosir / Wholesale (55%)</span>
+                <span className="font-mono font-semibold text-slate-700">{formatIDR(article.priceSimulation?.wholesalePrice || Math.round(article.targetPriceMSRP * 0.55))}</span>
+              </div>
+              <div className="flex justify-between pt-1.5 border-t border-slate-200">
+                <span className="text-slate-500 font-bold">Projected Gross Margin %</span>
                 <span className={`font-mono font-bold ${liveMargin >= 30 ? 'text-emerald-700' : liveMargin > 0 ? 'text-amber-700' : 'text-slate-500'}`}>
                   {article.targetPriceMSRP > 0 ? `${liveMargin}%` : '—'}
                 </span>
@@ -597,6 +627,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
           </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );
