@@ -45,7 +45,6 @@ export const ProductionPanel: React.FC<ProductionPanelProps> = ({
     onUpdateArticle({
       ...article,
       batches: next,
-      stage: next.some((batch) => batch.progressPercent > 0) ? 'Production' : article.stage,
       lastUpdated: new Date().toISOString(),
     });
   };
@@ -90,7 +89,7 @@ export const ProductionPanel: React.FC<ProductionPanelProps> = ({
         <button
           type="button"
           onClick={() => setShowCreate((value) => !value)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-slate-950 px-4 py-2 text-[11px] font-bold text-white hover:bg-slate-800"
+          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#087E79] px-4 py-2 text-[11px] font-bold text-white hover:bg-[#066864]"
         >
           <Plus className="h-3.5 w-3.5" />
           Tambah Batch

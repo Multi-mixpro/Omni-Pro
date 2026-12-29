@@ -21,6 +21,8 @@ import {
   LogOut,
   Smartphone,
   Sparkles,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { BusinessUnit } from '../../types';
 import { useWorkspaceUnits } from '../../../data/businessWorkspace';
@@ -63,6 +65,20 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showIosGuide, setShowIosGuide] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(() => document.documentElement.dataset.theme === 'dark');
+
+  useEffect(() => {
+    const onThemeChange = (e: Event) => {
+      const dark = (e as CustomEvent<{ dark?: boolean }>).detail?.dark;
+      if (typeof dark === 'boolean') setIsDarkMode(dark);
+    };
+    window.addEventListener('gg-theme-change', onThemeChange);
+    return () => window.removeEventListener('gg-theme-change', onThemeChange);
+  }, []);
+
+  const setAppTheme = (mode: 'light' | 'dark') => {
+    window.dispatchEvent(new CustomEvent('gg-theme-request', { detail: { theme: mode } }));
+  };
 
   const { data: buList = [] } = useWorkspaceUnits();
 
@@ -216,11 +232,33 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
             {/* Business Unit Selector in More Sheet */}
             <div className="my-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="flex items-center gap-1.5 mb-2 text-xs font-bold text-slate-700">
-                <Layers className="w-3.5 h-3.5 text-[#087E79]" />
-                <span>Unit Bisnis Aktif:</span>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                  <Layers className="w-3.5 h-3.5 text-[#087E79]" />
+                  <span>Unit Bisnis Aktif:</span>
+                </div>
+                <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setAppTheme('light')}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-bold ${
+                      !isDarkMode ? 'bg-teal-50 text-[#087E79]' : 'text-slate-400'
+                    }`}
+                  >
+                    <Sun className="w-3 h-3" /> Terang
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAppTheme('dark')}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-bold ${
+                      isDarkMode ? 'bg-slate-800 text-white' : 'text-slate-500'
+                    }`}
+                  >
+                    <Moon className="w-3 h-3" /> Gelap
+                  </button>
+                </div>
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {businessUnits.map((bu) => (
                   <button
                     key={bu}
@@ -228,7 +266,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                       onSelectBusinessUnit(bu);
                       setShowMoreSheet(false);
                     }}
-                    className={`py-1.5 px-2 text-[10px] font-mono font-bold rounded-lg text-center border transition-all ${
+                    className={`py-1.5 px-2 text-[10px] font-mono font-bold rounded-lg text-center truncate border transition-all ${
                       activeBusinessUnit === bu
                         ? 'bg-[#087E79] text-white border-[#087E79] shadow-2xs'
                         : 'bg-white text-slate-700 border-slate-200'
@@ -330,14 +368,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 <span>Reports & KPI</span>
               </button>
 
-              {canManageAccess && <a
-                href="/launch/app/settings"
+              {canManageAccess && <Link
+                to="/launch/app/settings"
                 onClick={() => setShowMoreSheet(false)}
                 className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-left text-xs font-bold text-slate-900"
               >
                 <Settings className="w-4 h-4 text-slate-500" />
                 <span>Pengaturan & Akses</span>
-              </a>}
+              </Link>}
 
               <button
                 type="button"

@@ -155,29 +155,11 @@ export const MaterialsPanel: React.FC<MaterialsPanelProps> = ({
 
   // Toggle Lock/Unlock custom price for a BOM item
   const handleToggleCustomPrice = (bomItem: ArticleBOMItem) => {
-    const masterMat = masterMaterials.find((m) => m.id === bomItem.materialId);
-    const masterPrice = masterMat ? masterMat.latestPrice : bomItem.effectiveUnitPrice;
-
     const currentlyCustom = bomItem.isCustomPrice || bomItem.isCustomOverride || false;
 
     if (currentlyCustom) {
-      // Re-lock and sync to master price
-      handleUpdateBOMItem(bomItem.id, 'effectiveUnitPrice', masterPrice);
-      const updatedMaterials = (article.materials || []).map((mat) => {
-        if (mat.id !== bomItem.id) return mat;
-        return {
-          ...mat,
-          effectiveUnitPrice: masterPrice,
-          isCustomPrice: false,
-          isCustomOverride: false,
-          priceSourceStatus: 'Valid' as const,
-        };
-      });
-      onUpdateArticle({
-        ...article,
-        materials: updatedMaterials,
-        lastUpdated: new Date().toISOString(),
-      });
+      // Re-lock, sync to master price, AND recalculate grossConsumption + costPerProduct
+      handleResetToMasterPrice(bomItem);
     } else {
       // Unlock for custom price entry
       const updatedMaterials = (article.materials || []).map((mat) => {

@@ -238,7 +238,7 @@ export const ArticleImplementationView: React.FC<ArticleImplementationViewProps>
 
   const totalQty = (article.scenarios || [])
     .find((scenario) => scenario.isSelectedPlan)
-    ?.matrix.reduce((sum, cell) => sum + cell.plannedQty, 0) || 500;
+    ?.matrix.reduce((sum, cell) => sum + cell.plannedQty, 0) || 0;
   const totalProductionBudget = totalQty * totalHPP;
 
   const panelsConfig = [
@@ -250,6 +250,7 @@ export const ArticleImplementationView: React.FC<ArticleImplementationViewProps>
       icon: DollarSign,
       component: (
         <HPPPanel
+          key={`hpp-${article.id}`}
           article={article}
           masterServices={masterServices}
           onUpdateArticle={onUpdateArticle}
@@ -262,7 +263,7 @@ export const ArticleImplementationView: React.FC<ArticleImplementationViewProps>
       title: '9. Gerbang Kelayakan QC',
       subtitle: 'Checklist gate kelayakan produksi massal & standar kelulusan QC',
       icon: ShieldCheck,
-      component: <ReadinessPanel article={article} onUpdateArticle={onUpdateArticle} />,
+      component: <ReadinessPanel key={`readiness-${article.id}`} article={article} onUpdateArticle={onUpdateArticle} />,
     },
     {
       key: 'stock',
@@ -270,7 +271,7 @@ export const ArticleImplementationView: React.FC<ArticleImplementationViewProps>
       title: '10. Matriks Stok & Anggaran',
       subtitle: 'Matriks warna x ukuran x kuantitas & kalkulasi anggaran modal',
       icon: Grid,
-      component: <StockMatrixPanel article={article} onUpdateArticle={onUpdateArticle} />,
+      component: <StockMatrixPanel key={`stock-${article.id}`} article={article} onUpdateArticle={onUpdateArticle} />,
     },
     {
       key: 'production',
@@ -278,7 +279,7 @@ export const ArticleImplementationView: React.FC<ArticleImplementationViewProps>
       title: '11. Eksekusi Batch Produksi',
       subtitle: 'Pemantauan batch produksi & vendor jahit/cutting',
       icon: Factory,
-      component: <ProductionPanel article={article} onUpdateArticle={onUpdateArticle} />,
+      component: <ProductionPanel key={`prod-${article.id}`} article={article} onUpdateArticle={onUpdateArticle} />,
     },
     {
       key: 'launch',
@@ -286,7 +287,7 @@ export const ArticleImplementationView: React.FC<ArticleImplementationViewProps>
       title: '12. Rilis & Materi Pemasaran',
       subtitle: 'Copywriting katalog, selling points & persiapan rilis pasar',
       icon: Rocket,
-      component: <LaunchPanel article={article} onUpdateArticle={onUpdateArticle} />,
+      component: <LaunchPanel key={`launch-${article.id}`} article={article} onUpdateArticle={onUpdateArticle} />,
     },
     {
       key: 'tasks',
@@ -294,7 +295,7 @@ export const ArticleImplementationView: React.FC<ArticleImplementationViewProps>
       title: '13. Tugas & Progres Tim',
       subtitle: 'Timeline, log aktivitas & update progres tim',
       icon: CheckSquare,
-      component: <TasksPanel article={article} updates={updates} onAddUpdate={onAddUpdate} currentUserName={currentUserName} currentUserAvatar={currentUserAvatar} />,
+      component: <TasksPanel key={`tasks-${article.id}`} article={article} updates={updates} onAddUpdate={onAddUpdate} currentUserName={currentUserName} currentUserAvatar={currentUserAvatar} />,
     },
     {
       key: 'files',
@@ -302,7 +303,7 @@ export const ArticleImplementationView: React.FC<ArticleImplementationViewProps>
       title: '14. Berkas & Dokumen',
       subtitle: 'Dokumen pendukung dan tech pack',
       icon: FileText,
-      component: <FilesPanel article={article} onUpdateArticle={onUpdateArticle} />,
+      component: <FilesPanel key={`files-${article.id}`} article={article} onUpdateArticle={onUpdateArticle} />,
     },
   ];
 
@@ -412,15 +413,17 @@ export const ArticleImplementationView: React.FC<ArticleImplementationViewProps>
         </div>
 
         {/* Global Expand & Action Toolbar */}
-        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={handleExpandAll}
               className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition-colors"
             >
               Buka Semua Panel (7)
             </button>
             <button
+              type="button"
               onClick={handleCollapseAll}
               className="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition-colors"
             >
@@ -428,18 +431,24 @@ export const ArticleImplementationView: React.FC<ArticleImplementationViewProps>
             </button>
           </div>
 
-          <button type="button" onClick={() => onNavigateToDiscussion(article.id)}
-            className="rounded-full border border-teal-200 bg-white px-3 py-1.5 text-xs font-bold text-teal-800">
-            Diskusi
-          </button>
-          <button
-            onClick={onNavigateToDetail}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#087E79] hover:bg-[#066864] text-white text-[10px] sm:text-[11px] font-extrabold transition-all shadow-2xs cursor-pointer shrink-0"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Lihat Techpack Terintegrasi</span>
-            <span className="sm:hidden">Techpack</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigateToDiscussion(article.id)}
+              className="rounded-full border border-teal-200 bg-white px-3 py-1.5 text-xs font-bold text-teal-800"
+            >
+              Diskusi
+            </button>
+            <button
+              type="button"
+              onClick={onNavigateToDetail}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#087E79] hover:bg-[#066864] text-white text-[10px] sm:text-[11px] font-extrabold transition-all shadow-2xs cursor-pointer shrink-0"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Lihat Techpack Terintegrasi</span>
+              <span className="sm:hidden">Techpack</span>
+            </button>
+          </div>
         </div>
       </div>
 

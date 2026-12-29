@@ -601,16 +601,16 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
 
   if (isLoading) {
     return (
-      <main className="min-h-screen bg-slate-950 grid place-items-center p-6">
-        <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-6 text-center shadow-2xl">
+      <main className="paten-shell min-h-screen grid place-items-center p-6">
+        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-lg">
           <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl bg-[#087E79] text-sm font-black text-white">
             PL
           </div>
-          <h1 className="text-base font-extrabold text-white">Menyiapkan PATEN Workspace</h1>
-          <p className="mt-2 text-xs leading-5 text-slate-400">
+          <h1 className="text-base font-extrabold text-slate-900">Menyiapkan PATEN Workspace</h1>
+          <p className="mt-2 text-xs leading-5 text-slate-500">
             Menyinkronkan artikel, workflow, master data, dan aktivitas tim.
           </p>
-          <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-slate-800">
+          <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-slate-200">
             <div className="h-full w-2/3 animate-pulse rounded-full bg-[#087E79]" />
           </div>
         </div>
@@ -695,10 +695,10 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
       <div className={`paten-main ${isSidebarCollapsed ? 'md:pl-[56px]' : 'md:pl-[208px]'} transition-all duration-200 min-h-screen flex flex-col`}>
         {/* Sticky Article Header (when inspecting specific article views) */}
         {activeArticle &&
-          ['brief', 'workspace', 'detail', 'discussion'].includes(activeTab) && (
+          ['brief', 'workspace', 'implementation', 'detail', 'discussion'].includes(activeTab) && (
             <ArticleStickyHeader
               article={activeArticle}
-              activeTab={activeTab as 'brief' | 'workspace' | 'detail' | 'discussion'}
+              activeTab={activeTab as 'brief' | 'workspace' | 'implementation' | 'detail' | 'discussion'}
               onSelectTab={(tab) => selectTab(tab)}
               onBack={() => selectTab('pipeline')}
               onRequestApproval={() => selectTab('approvals')}
@@ -742,6 +742,7 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
 
           {activeTab === 'workspace' && activeArticle && (
             <ArticleWorkspaceView
+              key={`ws-${activeArticle.id}`}
               article={activeArticle}
               masterMaterials={materials}
               masterSuppliers={suppliers}
@@ -777,13 +778,14 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
 
           {activeTab === 'brief' && activeArticle && (
             <ArticleBriefView
+              key={`brief-${activeArticle.id}`}
               article={activeArticle}
               onUpdateArticle={handleUpdateArticle}
             />
           )}
 
           {activeTab === 'detail' && activeArticle && (
-            <ArticleDetailView article={activeArticle} />
+            <ArticleDetailView key={`detail-${activeArticle.id}`} article={activeArticle} />
           )}
           {activeTab === 'discussion' && activeArticle && currentUser && (
             <ProjectDiscussion scope="article" projectId={activeArticle.id} userId={currentUser.id} canPost={canEdit || canCreate} />

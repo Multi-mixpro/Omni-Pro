@@ -612,25 +612,41 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       )}
                     </div>
 
-                    {/* Compact Events Badges */}
-                    <div className="space-y-0.5 overflow-hidden my-0.5">
-                      {day.events.slice(0, 2).map((ev) => (
-                        <div
-                          key={ev.id}
-                          className={`px-1 py-0.5 rounded text-[9px] font-bold leading-tight truncate flex items-center gap-1 ${ev.colorClass}`}
-                          title={`${ev.title} (${ev.articleCode})`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ev.badgeBg}`} />
-                          <span className="truncate">{ev.articleCode}: {ev.typeLabel}</span>
+                    {/* Compact Events Badges: dots on mobile (< sm), full chips on sm+ */}
+                    {day.events.length > 0 && (
+                      <>
+                        <div className="flex sm:hidden flex-wrap items-center gap-1 pt-1">
+                          {day.events.slice(0, 4).map((ev) => (
+                            <span
+                              key={ev.id}
+                              className={`w-2 h-2 rounded-full ${ev.badgeBg}`}
+                              title={`${ev.title} (${ev.articleCode})`}
+                            />
+                          ))}
+                          {day.events.length > 4 && (
+                            <span className="text-[8px] font-mono font-bold text-slate-500">+{day.events.length - 4}</span>
+                          )}
                         </div>
-                      ))}
+                        <div className="hidden sm:block space-y-0.5 overflow-hidden my-0.5">
+                          {day.events.slice(0, 2).map((ev) => (
+                            <div
+                              key={ev.id}
+                              className={`px-1 py-0.5 rounded text-[9px] font-bold leading-tight truncate flex items-center gap-1 ${ev.colorClass}`}
+                              title={`${ev.title} (${ev.articleCode})`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ev.badgeBg}`} />
+                              <span className="truncate">{ev.articleCode}: {ev.typeLabel}</span>
+                            </div>
+                          ))}
 
-                      {day.events.length > 2 && (
-                        <div className="text-[8px] font-extrabold text-slate-500 bg-slate-100 px-1 py-0.2 rounded text-center">
-                          +{day.events.length - 2} event lagi
+                          {day.events.length > 2 && (
+                            <div className="text-[8px] font-extrabold text-slate-500 bg-slate-100 px-1 py-0.2 rounded text-center">
+                              +{day.events.length - 2} event lagi
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
+                      </>
+                    )}
                   </div>
                 );
               })}
@@ -638,7 +654,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
 
           {/* Side Inspector Panel for Selected Date (4 cols on desktop) */}
-          <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-2xs p-3 space-y-3 sticky top-3">
+          <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 shadow-2xs p-3 space-y-3 lg:sticky lg:top-[64px]">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <CalendarCheck2 className="w-4 h-4 text-[#087E79]" />
@@ -747,17 +763,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       )}
 
       {/* VIEW MODE 2: GANTT TIMELINE VIEW */}
-      {viewMode === 'gantt' && (
+      {viewMode === 'gantt' && (() => {
+        const ganttArticles = articles.filter((art) => {
+          if (!isAllBusinessUnits(selectedUnitFilter) && art.businessUnit !== selectedUnitFilter) return false;
+          if (selectedHealth !== 'Semua' && art.scheduleHealth !== selectedHealth) return false;
+          if (searchQuery) {
+            const q = searchQuery.toLowerCase();
+            if (!art.name.toLowerCase().includes(q) && !art.code.toLowerCase().includes(q)) return false;
+          }
+          return true;
+        });
+        return (
         <div className="bg-white rounded-xl border border-slate-200 shadow-2xs p-3 space-y-3 overflow-x-auto">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <h3 className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
               <BarChart2 className="w-4 h-4 text-[#087E79]" />
-              <span>Gantt Timeline Peluncuran ({articles.length} Artikel)</span>
+              <span>Gantt Timeline Peluncuran ({ganttArticles.length} Artikel)</span>
             </h3>
           </div>
 
           <div className="space-y-2 min-w-[650px]">
-            {articles.map((art) => (
+            {ganttArticles.map((art) => (
               <div
                 key={art.id}
                 className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-slate-50 transition-colors space-y-2"
@@ -830,7 +856,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             ))}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* VIEW MODE 3: AGENDA LIST VIEW */}
       {viewMode === 'agenda' && (
@@ -839,12 +866,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <span>Kronologi Agenda Milestone ({filteredEvents.length} Items)</span>
           </div>
 
-          {filteredEvents
+          {[...filteredEvents]
             .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
             .map((ev) => (
               <div key={ev.id} className="p-2.5 hover:bg-slate-50 transition-colors flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="text-center bg-slate-100 px-2 py-1 rounded-lg min-w-[60px] border border-slate-200">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="text-center bg-slate-100 px-2 py-1 rounded-lg min-w-[56px] shrink-0 border border-slate-200">
                     <span className="text-[9px] text-slate-500 font-bold uppercase block">
                       {new Date(ev.date).toLocaleDateString('id-ID', { month: 'short' })}
                     </span>
@@ -853,8 +880,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     </span>
                   </div>
 
-                  <div>
-                    <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${ev.colorClass}`}>
                         {ev.articleCode}
                       </span>
@@ -862,8 +889,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         {ev.typeLabel}
                       </span>
                     </div>
-                    <h4 className="font-extrabold text-xs text-slate-900 mt-0.5">{ev.title}</h4>
-                    <span className="text-[10px] text-slate-500">PIC: {ev.ownerName}</span>
+                    <h4 className="font-extrabold text-xs text-slate-900 mt-0.5 truncate">{ev.title}</h4>
+                    <span className="text-[10px] text-slate-500 truncate block">PIC: {ev.ownerName}</span>
                   </div>
                 </div>
 

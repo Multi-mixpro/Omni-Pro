@@ -380,11 +380,15 @@ export interface ProductSpecDraftResult {
 export async function draftProductSpecWithGemini(
   input: ProductSpecDraftInput,
 ): Promise<ProductSpecDraftResult> {
+  const isNonGarment = /bag|tas|hat|cap|topi|accessor|aksesor|sepatu|sandal|food|kuliner/i.test(
+    `${input.category} ${input.subCategory ?? ''}`,
+  );
   const systemInstruction = [
-    'Kamu adalah Senior Technical Apparel Designer, Pattern Master & Creative Launch Strategist untuk brand fashion/apparel Indonesia (GG Supply, GUDSKUY, dll).',
-    'Susun spesifikasi teknis POLA & MODEL garmen yang presisi, realistis untuk konveksi/garment Indonesia, serta paket konten peluncuran produk yang siap dieksekusi di IG Reels, TikTok, dan YouTube Shorts.',
-    'Gunakan istilah teknis garmen yang jelas (obras 4 benang, overdeck 2 jarum, rantai pundak, bartack, seam allowance, arah serat, toleransi susut, drop-shoulder, boxy fit, dll).',
-    'Berikan estimasi konsumsi kain per pcs yang realistis (contoh: T-Shirt ~1.15-1.45m, Hoodie ~1.7-2.1m, Celana ~1.3-1.6m) dan efisiensi marker 78-88%.',
+    'Kamu adalah Senior Technical Product Designer, Pattern Master & Creative Launch Strategist untuk brand Indonesia (GG Supply, GUDSKUY, dll).',
+    isNonGarment
+      ? 'Produk ini BUKAN baju standar (tas/topi/aksesori/produk khusus). Sesuaikan detail struktur, dimensi, jahitan/finishing, hardware/packaging, dan estimasi material secara akurat untuk kategori produk tersebut.'
+      : 'Susun spesifikasi teknis POLA & MODEL garmen yang presisi, realistis untuk konveksi/garment Indonesia (obras 4 benang, overdeck 2 jarum, rantai pundak, bartack, seam allowance, arah serat, toleransi susut, drop-shoulder, boxy fit, dll).',
+    'Berikan estimasi konsumsi material per pcs yang realistis (contoh: T-Shirt ~1.15-1.45m, Hoodie ~1.7-2.1m, Celana ~1.3-1.6m, Tas/Topi ~0.4-0.9m) dan efisiensi marker 78-88%.',
     'Buat 3-4 content_angles yang berbeda (1. BTS Bahan & Pola, 2. Detail Model & Fitting, 3. Hook Launch & CTA Order) dalam Bahasa Indonesia.',
   ].join('\n');
 
@@ -450,4 +454,90 @@ export async function draftProductSpecWithGemini(
   };
 
   return runStructuredGemini<ProductSpecDraftResult>(systemInstruction, prompt, schema);
+}
+
+export interface ArticleBriefDraftResult {
+  name: string;
+  category: string;
+  sub_category: string;
+  gender_target: 'Unisex' | 'Men' | 'Women' | 'Kids';
+  season_collection: string;
+  brief_intent: string;
+  target_user: string;
+  acceptance_criteria: string;
+  recommended_sizes: string[];
+  colorways: Array<{ name: string; code: string; hex: string }>;
+  target_hpp: number;
+  target_msrp: number;
+  copywriting: string;
+  selling_points: string[];
+}
+
+export async function draftArticleBriefWithGemini(input: {
+  prompt: string;
+  businessUnit?: string;
+}): Promise<ArticleBriefDraftResult> {
+  const systemInstruction = [
+    'Kamu adalah Product Director & Apparel/Merchandise Planner untuk brand Indonesia.',
+    'Dari 1 kalimat ide produk user, buat rancangan ARTIKEL PRODUK lengkap yang langsung siap masuk pipeline PATEN Product Launch OS.',
+    'Aturan kategori: pilih salah satu dari daftar persis ini: "T-Shirt / Shirt", "Outerwear / Jacket", "Pants / Denim", "Hoodie / Knitwear", "Dress / Skirt", "Bag / Backpack", "Hat / Cap", "Accessory / Custom".',
+    'Aturan ukuran: pilih kombinasi realistis dari ["XS","S","M","L","XL","2XL","3XL","4XL","5XL"] (biasanya S,M,L,XL atau S,M,L,XL,2XL untuk apparel).',
+    'Aturan colorway: berikan 2–4 warna realistis dengan kode singkat 3 huruf (misal BLK, CHR, OLV, CRM) dan hex color valid (#111827, #374151, dst).',
+    'Aturan target_hpp & target_msrp: angka Rupiah integer realistis pasar Indonesia (target_msrp minimal 2x target_hpp).',
+    'Semua teks deskripsi dalam Bahasa Indonesia yang tajam, konkret, dan siap produksi.',
+  ].join('\n');
+
+  const userPrompt = [
+    `Brand / Unit Bisnis: ${input.businessUnit || 'Brand Internal'}`,
+    `Ide Produk: ${input.prompt}`,
+  ].join('\n');
+
+  const schema = {
+    type: 'object',
+    properties: {
+      name: { type: 'string' },
+      category: { type: 'string' },
+      sub_category: { type: 'string' },
+      gender_target: { type: 'string', enum: ['Unisex', 'Men', 'Women', 'Kids'] },
+      season_collection: { type: 'string' },
+      brief_intent: { type: 'string' },
+      target_user: { type: 'string' },
+      acceptance_criteria: { type: 'string' },
+      recommended_sizes: { type: 'array', items: { type: 'string' } },
+      colorways: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            code: { type: 'string' },
+            hex: { type: 'string' },
+          },
+          required: ['name', 'code', 'hex'],
+        },
+      },
+      target_hpp: { type: 'number' },
+      target_msrp: { type: 'number' },
+      copywriting: { type: 'string' },
+      selling_points: { type: 'array', items: { type: 'string' } },
+    },
+    required: [
+      'name',
+      'category',
+      'sub_category',
+      'gender_target',
+      'season_collection',
+      'brief_intent',
+      'target_user',
+      'acceptance_criteria',
+      'recommended_sizes',
+      'colorways',
+      'target_hpp',
+      'target_msrp',
+      'copywriting',
+      'selling_points',
+    ],
+  };
+
+  return runStructuredGemini<ArticleBriefDraftResult>(systemInstruction, userPrompt, schema);
 }

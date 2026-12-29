@@ -21,7 +21,6 @@ import {
   Pencil,
 } from 'lucide-react';
 import { Article, MaterialMaster, Supplier, ServiceMaster, ProgressUpdate, ArticleStage } from '../../types';
-import { stageBadgeClass } from '../../utils/stageStyles';
 
 import { BriefPanel } from './panels/BriefPanel';
 import { MaterialsPanel } from './panels/MaterialsPanel';
@@ -302,33 +301,30 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
 
   return (
     <div className="max-w-[1400px] mx-auto p-1 sm:p-2 space-y-3.5 text-xs text-slate-900">
-      {/* Article Header & Control Bar */}
+      {/* Article Control Bar (title/code/stage live in ArticleStickyHeader above) */}
       <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs space-y-3">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="p-2 rounded-2xl bg-violet-100 text-violet-600 shrink-0">
+            <span className="p-2 rounded-xl bg-teal-50 text-[#087E79] shrink-0">
               <Zap className="w-4 h-4" />
             </span>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono text-[11px] text-slate-400 font-bold">{article.code}</span>
-                <h2 className="font-extrabold text-xs sm:text-sm text-slate-900">{article.name}</h2>
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${stageBadgeClass(article.stage)}`}>
-                  {article.stage}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 mt-1 flex-wrap">
-                <p className="hidden sm:block text-[11px] text-slate-500">
-                  7 Lembar Kerja R&D Development Produk (Concept to Sampling).
-                </p>
+                <h2 className="font-extrabold text-xs sm:text-sm text-slate-900">
+                  Lembar Kerja R&amp;D (Proses 1–7)
+                </h2>
                 {saveStatus}
               </div>
+              <p className="hidden sm:block text-[11px] text-slate-500 mt-0.5">
+                Brief, Warna, Size Chart, BOM Material, Supplier, Pola &amp; Sampling.
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
             {onEditArticle && (
               <button
+                type="button"
                 onClick={() => onEditArticle(article.id)}
                 title="Edit data dasar artikel (nama, kategori, target, colorway, ukuran)"
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100 text-[10px] sm:text-[11px] font-bold transition-colors"
@@ -354,18 +350,31 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
               </button>
             </div>
 
+            {onNavigateToImplementation && (
+              <button
+                type="button"
+                onClick={onNavigateToImplementation}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-full border border-teal-200 bg-teal-50 hover:bg-teal-100 text-[#087E79] text-[10px] sm:text-[11px] font-bold transition-all"
+              >
+                <Rocket className="w-3.5 h-3.5" />
+                <span>Implementasi (8–14)</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            )}
+
             <button
+              type="button"
               onClick={onNavigateToDetail}
               className="flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#087E79] hover:bg-[#066864] text-white text-[10px] sm:text-[11px] font-bold transition-all shadow-2xs"
             >
               <Eye className="w-3.5 h-3.5" />
-              <span>Hasil Terintegrasi</span>
+              <span>Techpack</span>
             </button>
           </div>
         </div>
 
         {/* Indicator Strip — 5 indikator utama artikel (konsisten dgn kartu Pipeline) */}
-        <div className="grid grid-cols-3 lg:grid-cols-5 gap-2 pt-3 border-t border-slate-100">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-3 border-t border-slate-100">
           {/* Workflow progress */}
           <div className="p-2.5 rounded-xl border border-slate-100 bg-slate-50/60">
             <div className="text-[9px] font-bold text-slate-400 uppercase tracking-wide">Workflow</div>
@@ -430,7 +439,7 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
 
       {/* Lompat cepat: baris geser di layar kecil, rel samping di layar lebar */}
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_230px] xl:items-start xl:gap-4">
-      <nav aria-label="Lembar kerja" className="scrollbar-none mb-3 flex gap-1.5 overflow-x-auto pb-1 xl:order-2 xl:sticky xl:top-[154px] xl:mb-0 xl:flex-col xl:overflow-visible xl:rounded-2xl xl:border xl:border-slate-200 xl:bg-white xl:p-2">
+      <nav aria-label="Lembar kerja" className="scrollbar-none mb-3 flex gap-1.5 overflow-x-auto pb-1 xl:order-2 xl:sticky xl:top-[116px] xl:mb-0 xl:flex-col xl:overflow-visible xl:rounded-2xl xl:border xl:border-slate-200 xl:bg-white xl:p-2">
         <p className="hidden px-2 pb-1 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 xl:block">
           Lembar kerja · {PANEL_KEYS.filter((key) => getPanelState(key, article).tone === 'complete').length}/{PANEL_KEYS.length} lengkap
         </p>

@@ -2,7 +2,7 @@
  * Product Launch OS 3.0 - Sidebar Navigation (Desktop)
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from '@/app/router/simpleRouter';
 import {
   LayoutDashboard,
@@ -17,6 +17,8 @@ import {
   ChevronRight,
   Settings,
   Sparkles,
+  Sun,
+  Moon,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -49,12 +51,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
   canManageAccess,
   menuBadges,
 }) => {
+  const [isDarkMode, setIsDarkMode] = useState(() => document.documentElement.dataset.theme === 'dark');
+
+  useEffect(() => {
+    const onThemeChange = (e: Event) => {
+      const dark = (e as CustomEvent<{ dark?: boolean }>).detail?.dark;
+      if (typeof dark === 'boolean') setIsDarkMode(dark);
+    };
+    window.addEventListener('gg-theme-change', onThemeChange);
+    return () => window.removeEventListener('gg-theme-change', onThemeChange);
+  }, []);
+
+  const setAppTheme = (mode: 'light' | 'dark') => {
+    window.dispatchEvent(new CustomEvent('gg-theme-request', { detail: { theme: mode } }));
+  };
+
   const dashboardBadge = menuBadges?.dashboard ?? 0;
   const pipelineBadge = menuBadges?.pipeline ?? 0;
   const tasksBadge = menuBadges?.tasks ?? blockedTasksCount;
   const approvalsBadge = menuBadges?.approvals ?? pendingApprovalsCount;
   // Halaman detail artikel tetap menyorot Pipeline sebagai induknya.
-  const currentTab = ['workspace', 'brief', 'detail'].includes(activeTab) ? 'pipeline' : activeTab;
+  const currentTab = ['workspace', 'brief', 'detail', 'discussion'].includes(activeTab) ? 'pipeline' : activeTab;
   const groupStart: Record<string, string> = { dashboard: 'Produk', tasks: 'Operasional', master: 'Data' };
 
   const menuItems = [
@@ -166,8 +183,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       {canManageAccess && <div className="px-2 pb-1">
-        <a
-          href="/launch/app/settings"
+        <Link
+          to="/launch/app/settings"
           title={isCollapsed ? 'Pengaturan & Hak Akses' : undefined}
           className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent transition-all group"
         >
@@ -175,8 +192,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {!isCollapsed && (
             <span className="truncate flex-1 text-left tracking-tight">Pengaturan & Akses</span>
           )}
-        </a>
+        </Link>
       </div>}
+
+      {/* Theme Toggle (Terang / Gelap) */}
+      <div className="px-2 pb-2">
+        {isCollapsed ? (
+          <button
+            type="button"
+            onClick={() => setAppTheme(isDarkMode ? 'light' : 'dark')}
+            title={isDarkMode ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+            className="w-full flex items-center justify-center p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+          >
+            {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-500" />}
+          </button>
+        ) : (
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+            <button
+              type="button"
+              onClick={() => setAppTheme('light')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+                !isDarkMode
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Sun className="w-3.5 h-3.5 text-amber-500" />
+              <span>Terang</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAppTheme('dark')}
+              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+                isDarkMode
+                  ? 'bg-slate-800 text-white shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <Moon className="w-3.5 h-3.5" />
+              <span>Gelap</span>
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Footer Collapse Toggle */}
       <div className="p-2 border-t border-slate-200">

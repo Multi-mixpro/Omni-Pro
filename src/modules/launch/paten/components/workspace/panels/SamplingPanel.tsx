@@ -56,7 +56,6 @@ export const SamplingPanel: React.FC<SamplingPanelProps> = ({
     };
     onUpdateArticle({
       ...article,
-      stage: 'Sampling',
       sampleIterations: [...iterations, nextIteration],
       lastUpdated: new Date().toISOString(),
     });

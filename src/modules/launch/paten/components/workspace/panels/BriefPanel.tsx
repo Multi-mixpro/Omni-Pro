@@ -2,7 +2,7 @@
  * Product Launch OS 3.0 - Product Brief & Direction Panel
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Target,
   Users,
@@ -44,6 +44,12 @@ export const BriefPanel: React.FC<BriefPanelProps> = ({ article, onUpdateArticle
   const [briefIntent, setBriefIntent] = useState(article.briefIntent || '');
   const [targetUserDescription, setTargetUserDescription] = useState(article.targetUserDescription || '');
   const [acceptanceCriteria, setAcceptanceCriteria] = useState(article.acceptanceCriteria || '');
+
+  useEffect(() => {
+    setBriefIntent(article.briefIntent || '');
+    setTargetUserDescription(article.targetUserDescription || '');
+    setAcceptanceCriteria(article.acceptanceCriteria || '');
+  }, [article.id, article.lastUpdated]);
 
   const handleSaveText = () => {
     onUpdateArticle({
@@ -233,7 +239,7 @@ export const BriefPanel: React.FC<BriefPanelProps> = ({ article, onUpdateArticle
             <span>Arah & Tujuan Produk (Product Intent)</span>
           </div>
           <textarea
-            rows={2.5 as any}
+            rows={3}
             value={briefIntent}
             onChange={(e) => setBriefIntent(e.target.value)}
             onBlur={handleSaveText}
@@ -248,7 +254,7 @@ export const BriefPanel: React.FC<BriefPanelProps> = ({ article, onUpdateArticle
             <span>Target Pengguna & Styling Context</span>
           </div>
           <textarea
-            rows={2.5 as any}
+            rows={3}
             value={targetUserDescription}
             onChange={(e) => setTargetUserDescription(e.target.value)}
             onBlur={handleSaveText}

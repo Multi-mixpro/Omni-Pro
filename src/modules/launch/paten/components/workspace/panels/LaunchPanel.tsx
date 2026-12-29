@@ -2,7 +2,7 @@
  * Product Launch OS 3.0 - Launch Readiness, Marketing Copy & Creative Hub Content Sync Panel
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowUpRight, CheckCircle2, FileText, Loader2, Plus, Rocket, Send, Sparkles, Tag, Trash2 } from 'lucide-react';
 import {
   draftProductSpecWithAi,
@@ -20,11 +20,19 @@ export const LaunchPanel: React.FC<LaunchPanelProps> = ({ article, onUpdateArtic
   const [copywriting, setCopywriting] = useState(article.copywriting || '');
   const [sellingPoints, setSellingPoints] = useState<string[]>(article.sellingPoints || []);
   const [newPoint, setNewPoint] = useState('');
-  const [contentAngles, setContentAngles] = useState<AiProductSpecDraft['content_angles']>([]);
+  const [contentAngles, setContentAngles] = useState<AiProductSpecDraft['content_angles']>(
+    article.contentAngles || [],
+  );
   const [drafting, setDrafting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+
+  useEffect(() => {
+    setCopywriting(article.copywriting || '');
+    setSellingPoints(article.sellingPoints || []);
+    setContentAngles(article.contentAngles || []);
+  }, [article.id, article.lastUpdated]);
 
   const handleSaveCopy = () => {
     onUpdateArticle({
@@ -83,13 +91,15 @@ export const LaunchPanel: React.FC<LaunchPanelProps> = ({ article, onUpdateArtic
       const d = res.result;
       const nextCopy = d.copywriting || copywriting;
       const nextPoints = d.selling_points?.length ? d.selling_points : sellingPoints;
+      const nextAngles = d.content_angles?.length ? d.content_angles : contentAngles;
       setCopywriting(nextCopy);
       setSellingPoints(nextPoints);
-      setContentAngles(d.content_angles ?? []);
+      setContentAngles(nextAngles);
       onUpdateArticle({
         ...article,
         copywriting: nextCopy,
         sellingPoints: nextPoints,
+        contentAngles: nextAngles,
         lastUpdated: new Date().toISOString(),
       });
       setStatusMessage(`AI Gemini berhasil menyusun copywriting, ${nextPoints.length} keunggulan, dan ${d.content_angles.length} rencana konten.`);
@@ -134,13 +144,15 @@ export const LaunchPanel: React.FC<LaunchPanelProps> = ({ article, onUpdateArtic
         ...article,
         copywriting,
         sellingPoints,
+        contentAngles,
         syncedCreativeCampaignId: res.campaign.id,
         syncedCreativeAt: new Date().toISOString(),
         lastUpdated: new Date().toISOString(),
       });
 
+      const skippedInfo = res.tasks_skipped ? ` (${res.tasks_skipped} tugas duplikat dilewati)` : '';
       setStatusMessage(
-        `Tersinkron ke Creative Hub! Kampanye "${res.campaign.name}" + ${res.tasks_created} tugas produksi konten siap dieksekusi.`,
+        `Tersinkron ke Creative Hub! Kampanye "${res.campaign.name}" + ${res.tasks_created} tugas baru siap dieksekusi${skippedInfo}.`,
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Gagal menyinkronkan ke Creative Hub.');
@@ -288,7 +300,7 @@ export const LaunchPanel: React.FC<LaunchPanelProps> = ({ article, onUpdateArtic
               type="button"
               disabled={syncing}
               onClick={() => void handleSyncToCreative()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-3.5 py-2 text-[11px] font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#087E79] px-3.5 py-2 text-[11px] font-bold text-white hover:bg-[#066864] disabled:opacity-50"
             >
               {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
               <span>{syncing ? 'Menyinkronkan…' : 'Kirim ke Creative Hub'}</span>

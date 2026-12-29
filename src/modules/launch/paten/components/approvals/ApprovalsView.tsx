@@ -37,6 +37,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   const [requestArticleId, setRequestArticleId] = useState(articles[0]?.id || '');
   const [requestGateType, setRequestGateType] = useState<ApprovalGate['gateType']>('Brief Approval');
   const [requestNote, setRequestNote] = useState('');
+  const [showGuide, setShowGuide] = useState(false);
 
   const pendingList = approvals.filter((a) => a.status === 'Pending');
   const decidedList = approvals.filter((a) => a.status !== 'Pending');
@@ -85,7 +86,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
   return (
     <div className="space-y-5 pb-12 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs flex items-center justify-between gap-3">
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <FileCheck2 className="w-5 h-5 text-[#087E79]" />
@@ -97,16 +98,26 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
             Pintu persetujuan resmi untuk HPP, Sampel, Spesifikasi & Pelepasan Produksi Massal.
           </p>
         </div>
-        {canRequest && (
-          <button type="button" onClick={() => setShowRequestModal(true)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-950 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800">
-            <Plus className="h-4 w-4" />
-            Request Approval
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowGuide((prev) => !prev)}
+            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+          >
+            <Info className="h-3.5 w-3.5" />
+            Panduan
           </button>
-        )}
+          {canRequest && (
+            <button type="button" onClick={() => setShowRequestModal(true)} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#087E79] px-4 py-2 text-xs font-bold text-white hover:bg-[#066864]">
+              <Plus className="h-4 w-4" />
+              Request Approval
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Penjelasan tujuan — banyak yang bingung membedakan gate persetujuan
-          dari tugas biasa. */}
+      {/* Penjelasan tujuan (collapsible) */}
+      {showGuide && (
       <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-3.5 flex gap-3">
         <span className="p-2 rounded-xl bg-white text-[#087E79] shrink-0 h-fit">
           <Info className="w-4 h-4" />
@@ -127,6 +138,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
           </p>
         </div>
       </div>
+      )}
 
       {/* Tabs */}
       <div className="flex items-center gap-2 text-xs font-bold">
@@ -187,9 +199,10 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
 
                 <div className="flex items-center justify-end gap-2 pt-1">
                   <button
+                    type="button"
                     onClick={() => setSelectedApproval(app)}
                     disabled={!canDecide}
-                    className="px-4 py-1.5 rounded-xl bg-[#087E79] text-white text-xs font-bold hover:bg-[#066864] transition-all shadow-2xs"
+                    className="px-4 py-1.5 rounded-xl bg-[#087E79] text-white text-xs font-bold hover:bg-[#066864] transition-all shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     Proses Persetujuan
                   </button>
@@ -272,7 +285,7 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 onClick={() => setSelectedApproval(null)}
                 className="px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
@@ -325,9 +338,9 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
               Ringkasan yang perlu diputuskan
               <textarea value={requestNote} onChange={(event) => setRequestNote(event.target.value)} rows={4} className="mt-1 w-full rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2.5" placeholder="Jelaskan versi, perubahan, risiko, dan keputusan yang dibutuhkan." />
             </label>
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => setShowRequestModal(false)} className="rounded-full border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600">Batal</button>
-              <button type="button" onClick={handleCreateRequest} disabled={!requestArticleId || !requestNote.trim()} className="rounded-full bg-slate-950 px-5 py-2 text-xs font-bold text-white disabled:opacity-40">Kirim Request</button>
+              <button type="button" onClick={handleCreateRequest} disabled={!activeRequestArticleId || !requestNote.trim()} className="rounded-full bg-[#087E79] hover:bg-[#066864] px-5 py-2 text-xs font-bold text-white disabled:opacity-40">Kirim Request</button>
             </div>
           </div>
         </div>

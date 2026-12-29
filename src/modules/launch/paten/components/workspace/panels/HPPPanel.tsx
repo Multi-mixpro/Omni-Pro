@@ -2,7 +2,7 @@
  * Product Launch OS 3.0 - Workspace Panel: HPP & Pricing
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Plus,
   Lock,
@@ -24,10 +24,14 @@ export const HPPPanel: React.FC<HPPPanelProps> = ({
   masterServices,
   onUpdateArticle,
 }) => {
-  const [msrp, setMsrp] = useState(article.targetPriceMSRP || 499000);
+  const [msrp, setMsrp] = useState(article.targetPriceMSRP ?? 0);
   const [showAddCmtModal, setShowAddCmtModal] = useState(false);
   const [selectedServiceId, setSelectedServiceId] = useState(masterServices[0]?.id || '');
   const [customAmount, setCustomAmount] = useState(15000);
+
+  useEffect(() => {
+    setMsrp(article.targetPriceMSRP ?? 0);
+  }, [article.id, article.targetPriceMSRP]);
 
   const bomTotal = calculateBOMTotal(article.materials || []);
 

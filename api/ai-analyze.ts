@@ -21,6 +21,7 @@ import {
 } from '../server/creativeAutomation.js';
 import {
   analyzeChannelPerformance,
+  draftArticleBriefWithGemini,
   draftProductSpecWithGemini,
   generateVideoScript,
   scoreReferenceIdea,
@@ -294,6 +295,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ ok: true, result });
     }
 
+    if (action === 'draft_article_brief') {
+      const promptText = String(req.body?.prompt ?? '').trim();
+      if (!promptText) {
+        return res.status(400).json({ error: 'Isi ide atau deskripsi singkat produk terlebih dahulu.' });
+      }
+      const result = await draftArticleBriefWithGemini({
+        prompt: promptText.slice(0, 600),
+        businessUnit: String(req.body?.business_unit ?? '').trim() || undefined,
+      });
+      return res.status(200).json({ ok: true, result });
+    }
+
     if (action === 'sync_article_to_creative') {
       if (!caller.canEdit) {
         return res.status(403).json({ error: 'Hanya operator/admin yang dapat menyinkronkan artikel ke Creative Hub.' });
@@ -399,36 +412,54 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ];
 
       const validPlatforms = new Set(['instagram', 'tiktok', 'youtube', 'threads', 'x', 'facebook', 'marketplace']);
-      const taskRows = defaultAngles.slice(0, 6).map((angle) => {
-        const rawPlat = String(angle.platform ?? 'instagram').toLowerCase();
-        const platform = validPlatforms.has(rawPlat) ? rawPlat : 'instagram';
-        return {
-          campaign_id: campaignId,
-          business_unit_id: businessUnitId,
-          title: String(angle.title ?? `Konten ${articleName}`).slice(0, 155),
-          brief: [angle.hook ? `Hook 3s: ${angle.hook}` : '', angle.brief ?? ''].filter(Boolean).join('\n\n').slice(0, 1950),
-          platform,
-          status: 'todo',
-          workstream: 'creative',
-          output_type: 'video',
-          deliverable: String(angle.deliverable ?? 'Video Konten Launch').slice(0, 240),
-          publish_on: releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate) ? releaseDate : null,
-        };
-      });
-
-      const { data: insertedTasks, error: tasksErr } = await caller.admin
+      const { data: existingTasks } = await caller.admin
         .from('creative_tasks')
-        .insert(taskRows)
-        .select('id, title, platform');
-      if (tasksErr) {
-        throw new Error(`Kampanye dibuat, namun gagal membuat tugas konten: ${tasksErr.message}`);
+        .select('id, title')
+        .eq('campaign_id', campaignId)
+        .neq('status', 'cancelled')
+        .limit(100);
+      const existingTitles = new Set(
+        (existingTasks ?? []).map((t) => String(t.title ?? '').trim().toLowerCase()),
+      );
+
+      const taskRows = defaultAngles
+        .slice(0, 6)
+        .map((angle) => {
+          const rawPlat = String(angle.platform ?? 'instagram').toLowerCase();
+          const platform = validPlatforms.has(rawPlat) ? rawPlat : 'instagram';
+          return {
+            campaign_id: campaignId,
+            business_unit_id: businessUnitId,
+            title: String(angle.title ?? `Konten ${articleName}`).slice(0, 155),
+            brief: [angle.hook ? `Hook 3s: ${angle.hook}` : '', angle.brief ?? ''].filter(Boolean).join('\n\n').slice(0, 1950),
+            platform,
+            status: 'todo',
+            workstream: 'creative',
+            output_type: 'video',
+            deliverable: String(angle.deliverable ?? 'Video Konten Launch').slice(0, 240),
+            publish_on: releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate) ? releaseDate : null,
+          };
+        })
+        .filter((row) => !existingTitles.has(row.title.trim().toLowerCase()));
+
+      let insertedTasks: Array<{ id: string; title: string; platform: string }> = [];
+      if (taskRows.length > 0) {
+        const { data, error: tasksErr } = await caller.admin
+          .from('creative_tasks')
+          .insert(taskRows)
+          .select('id, title, platform');
+        if (tasksErr) {
+          throw new Error(`Kampanye dibuat, namun gagal membuat tugas konten: ${tasksErr.message}`);
+        }
+        insertedTasks = (data ?? []) as Array<{ id: string; title: string; platform: string }>;
       }
 
       return res.status(200).json({
         ok: true,
         campaign: { id: campaignId, name: campaignName },
-        tasks_created: insertedTasks?.length ?? 0,
-        tasks: insertedTasks ?? [],
+        tasks_created: insertedTasks.length,
+        tasks_skipped: defaultAngles.slice(0, 6).length - taskRows.length,
+        tasks: insertedTasks,
         creative_url: '/launch/app/creative?section=campaigns',
       });
     }

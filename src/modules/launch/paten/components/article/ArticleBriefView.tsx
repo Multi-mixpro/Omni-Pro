@@ -2,7 +2,7 @@
  * Product Launch OS 3.0 - Article Brief View
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Target,
   Users,
@@ -51,6 +51,15 @@ export const ArticleBriefView: React.FC<ArticleBriefViewProps> = ({
   const [acceptanceCriteria, setAcceptanceCriteria] = useState(article.acceptanceCriteria);
   const [msrp, setMsrp] = useState(article.targetPriceMSRP);
   const [hpp, setHpp] = useState(article.targetHPP);
+
+  useEffect(() => {
+    setIsEditing(false);
+    setBriefIntent(article.briefIntent);
+    setTargetUser(article.targetUserDescription);
+    setAcceptanceCriteria(article.acceptanceCriteria);
+    setMsrp(article.targetPriceMSRP);
+    setHpp(article.targetHPP);
+  }, [article.id, article.lastUpdated]);
 
   const handleSave = () => {
     const updated: Article = {
@@ -174,7 +183,7 @@ export const ArticleBriefView: React.FC<ArticleBriefViewProps> = ({
                       }`}
                     >
                       <span>{sz}</span>
-                      {isBase && <span className="text-[9px] font-mono uppercase bg-teal-950 px-1.5 rounded">BASE</span>}
+                      {isBase && <span className="text-[9px] font-mono uppercase bg-white/20 text-white px-1.5 rounded">BASE</span>}
                     </span>
                   );
                 })}

@@ -2,7 +2,7 @@
  * Product Launch OS 3.0 - Pattern, Model Detail & Consumption Efficiency Panel
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ExternalLink, FileText, Gauge, Layers, Link2, Loader2, Ruler, Save, Scissors, Sparkles } from 'lucide-react';
 import { draftProductSpecWithAi } from '@/modules/launch/creative/aiRepository';
 import { MIXPRO_DRIVE_FOLDERS } from '@/modules/launch/shared/driveArchive';
@@ -41,12 +41,44 @@ export const PatternPanel: React.FC<PatternPanelProps> = ({ article, onUpdateArt
   const [saved, setSaved] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [draftError, setDraftError] = useState('');
+  const [draftNotice, setDraftNotice] = useState('');
 
-  const missingFields = [
+  useEffect(() => {
+    const next = article.patternSpecification;
+    setVersion(next?.version || '1.0');
+    setPatternMaker(next?.patternMaker || article.pimproName || '');
+    setMarkerEfficiency(next?.markerEfficiency || 0);
+    setEstimatedConsumption(next?.estimatedConsumption || 0);
+    setUnit(next?.unit || 'meter');
+    setSilhouette(next?.silhouette || '');
+    setCollarDetail(next?.collarDetail || '');
+    setSleeveDetail(next?.sleeveDetail || '');
+    setStitchingSpec(next?.stitchingSpec || '');
+    setEmbellishmentSpec(next?.embellishmentSpec || '');
+    setGradingRule(next?.gradingRule || '');
+    setPatternFileUrl(next?.patternFileUrl || '');
+    setPatternNotes(next?.notes || '');
+  }, [article.id, article.lastUpdated]);
+
+  const missingRecommended = [
     !patternMaker.trim() && 'nama pattern maker',
     markerEfficiency <= 0 && 'efisiensi marker',
     estimatedConsumption <= 0 && 'konsumsi per produk',
   ].filter(Boolean) as string[];
+
+  const hasAnyContent = Boolean(
+    patternMaker.trim()
+      || markerEfficiency > 0
+      || estimatedConsumption > 0
+      || silhouette.trim()
+      || collarDetail.trim()
+      || sleeveDetail.trim()
+      || stitchingSpec.trim()
+      || embellishmentSpec.trim()
+      || gradingRule.trim()
+      || patternFileUrl.trim()
+      || patternNotes.trim(),
+  );
 
   const handleSave = () => {
     onUpdateArticle({
@@ -76,6 +108,7 @@ export const PatternPanel: React.FC<PatternPanelProps> = ({ article, onUpdateArt
   const handleAiDraft = async () => {
     setDrafting(true);
     setDraftError('');
+    setDraftNotice('');
     try {
       const res = await draftProductSpecWithAi({
         article_code: article.code,
@@ -91,17 +124,57 @@ export const PatternPanel: React.FC<PatternPanelProps> = ({ article, onUpdateArt
         size_set: article.sizeSet,
       });
       const d = res.result;
-      setSilhouette(d.silhouette || silhouette);
-      setCollarDetail(d.collar_detail || collarDetail);
-      setSleeveDetail(d.sleeve_detail || sleeveDetail);
-      setStitchingSpec(d.stitching_spec || stitchingSpec);
-      setEmbellishmentSpec(d.embellishment_spec || embellishmentSpec);
-      setGradingRule(d.grading_rule || gradingRule);
-      if (d.marker_efficiency > 0) setMarkerEfficiency(Math.min(100, Math.max(0, d.marker_efficiency)));
-      if (d.estimated_consumption > 0) setEstimatedConsumption(d.estimated_consumption);
-      if (d.consumption_unit === 'yard' || d.consumption_unit === 'meter') setUnit(d.consumption_unit);
-      setPatternNotes(d.cutting_notes || patternNotes);
-      if (!patternMaker.trim()) setPatternMaker(article.pimproName || 'Tim Pattern');
+      const nextSilhouette = d.silhouette || silhouette;
+      const nextCollar = d.collar_detail || collarDetail;
+      const nextSleeve = d.sleeve_detail || sleeveDetail;
+      const nextStitching = d.stitching_spec || stitchingSpec;
+      const nextEmbellishment = d.embellishment_spec || embellishmentSpec;
+      const nextGrading = d.grading_rule || gradingRule;
+      const nextEff = d.marker_efficiency > 0 ? Math.min(100, Math.max(0, d.marker_efficiency)) : markerEfficiency;
+      const nextCons = d.estimated_consumption > 0 ? d.estimated_consumption : estimatedConsumption;
+      const nextUnit = d.consumption_unit === 'yard' || d.consumption_unit === 'meter' ? d.consumption_unit : unit;
+      const nextNotes = d.cutting_notes || patternNotes;
+      const nextMaker = patternMaker.trim() || article.pimproName || 'Tim Pattern';
+
+      setSilhouette(nextSilhouette);
+      setCollarDetail(nextCollar);
+      setSleeveDetail(nextSleeve);
+      setStitchingSpec(nextStitching);
+      setEmbellishmentSpec(nextEmbellishment);
+      setGradingRule(nextGrading);
+      setMarkerEfficiency(nextEff);
+      setEstimatedConsumption(nextCons);
+      setUnit(nextUnit);
+      setPatternNotes(nextNotes);
+      setPatternMaker(nextMaker);
+
+      const now = new Date().toISOString();
+      onUpdateArticle({
+        ...article,
+        patternSpecification: {
+          version: version.trim() || '1.0',
+          patternMaker: nextMaker,
+          markerEfficiency: nextEff,
+          estimatedConsumption: nextCons,
+          unit: nextUnit,
+          silhouette: nextSilhouette.trim(),
+          collarDetail: nextCollar.trim(),
+          sleeveDetail: nextSleeve.trim(),
+          stitchingSpec: nextStitching.trim(),
+          embellishmentSpec: nextEmbellishment.trim(),
+          gradingRule: nextGrading.trim(),
+          patternFileUrl: patternFileUrl.trim(),
+          notes: nextNotes.trim(),
+          updatedAt: now,
+        },
+        copywriting: article.copywriting?.trim() ? article.copywriting : (d.copywriting || article.copywriting),
+        sellingPoints: (article.sellingPoints?.length ? article.sellingPoints : d.selling_points) || article.sellingPoints,
+        contentAngles: (article.contentAngles?.length ? article.contentAngles : d.content_angles) || article.contentAngles,
+        lastUpdated: now,
+      });
+      setSaved(true);
+      setDraftNotice('Draft pola & konstruksi AI otomatis tersimpan (copywriting & sudut konten kosong juga ikut diisi).');
+      window.setTimeout(() => setSaved(false), 2200);
     } catch (err) {
       setDraftError(err instanceof Error ? err.message : 'Gagal menyusun draft pola AI.');
     } finally {
@@ -139,6 +212,11 @@ export const PatternPanel: React.FC<PatternPanelProps> = ({ article, onUpdateArt
         </div>
       </div>
 
+      {draftNotice && (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700">
+          {draftNotice}
+        </p>
+      )}
       {draftError && (
         <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">
           {draftError}
@@ -345,18 +423,18 @@ export const PatternPanel: React.FC<PatternPanelProps> = ({ article, onUpdateArt
           <p className="text-[11px] text-slate-500">
             {stored?.updatedAt ? `Terakhir disimpan ${new Date(stored.updatedAt).toLocaleString('id-ID')}` : 'Belum ada spesifikasi pola tersimpan.'}
           </p>
-          {missingFields.length > 0 && (
-            <p className="text-[11px] font-bold text-amber-700 mt-0.5">
-              Lengkapi dulu: {missingFields.join(', ')}.
+          {missingRecommended.length > 0 && (
+            <p className="text-[11px] font-semibold text-amber-700 mt-0.5">
+              Rekomendasi dilengkapi untuk techpack penuh: {missingRecommended.join(', ')}.
             </p>
           )}
         </div>
         <button
           type="button"
           onClick={handleSave}
-          disabled={missingFields.length > 0}
-          title={missingFields.length > 0 ? `Lengkapi dulu: ${missingFields.join(', ')}` : 'Simpan spesifikasi pola'}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-950 px-4 py-2 text-[11px] font-bold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40 shrink-0"
+          disabled={!hasAnyContent}
+          title={!hasAnyContent ? 'Isi minimal satu spesifikasi pola, model, atau tautan file Drive' : 'Simpan spesifikasi pola'}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#087E79] px-4 py-2 text-[11px] font-bold text-white transition hover:bg-[#066864] disabled:cursor-not-allowed disabled:opacity-40 shrink-0"
         >
           <Save className="h-3.5 w-3.5" />
           {saved ? 'Tersimpan ✓' : 'Simpan Detail Pola & Model'}

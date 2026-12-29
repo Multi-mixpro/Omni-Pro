@@ -143,6 +143,8 @@ export const TasksView: React.FC<TasksViewProps> = ({
     setShowBlockerModal(false);
   };
 
+  const [showGuide, setShowGuide] = useState(false);
+
   return (
     <div className="space-y-5 pb-12 max-w-7xl mx-auto">
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -174,29 +176,42 @@ export const TasksView: React.FC<TasksViewProps> = ({
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={() => setShowGuide((prev) => !prev)}
+            className="flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold hover:bg-slate-50 transition-all"
+            title="Tampilkan / sembunyikan panduan halaman"
+          >
+            <Info className="w-3.5 h-3.5" />
+            <span>Panduan</span>
+          </button>
+
           {activeTab === 'tasks' && (
             <button
+              type="button"
               onClick={() => setShowTaskModal(true)}
               className="flex items-center gap-1 px-3.5 py-2 rounded-xl bg-[#087E79] text-white text-xs font-bold hover:bg-[#066864] transition-all shadow-2xs"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Tambah Tugas</span>
+              <span>Tambah Tugas</span>
             </button>
           )}
 
           {activeTab === 'blockers' && (
             <button
+              type="button"
               onClick={() => setShowBlockerModal(true)}
               className="flex items-center gap-1 px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition-all shadow-2xs"
             >
               <ShieldAlert className="w-4 h-4" />
-              <span>+ Laporkan Blocker</span>
+              <span>Laporkan Blocker</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Penjelasan tujuan tiap tab */}
+      {/* Penjelasan tujuan tiap tab (collapsible agar tugas langsung terlihat di mobile) */}
+      {showGuide && (
       <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <div className="flex gap-2">
           <span className="p-1.5 rounded-lg bg-white text-[#087E79] shrink-0 h-fit border border-slate-200"><CheckSquare className="w-3.5 h-3.5" /></span>
@@ -224,12 +239,14 @@ export const TasksView: React.FC<TasksViewProps> = ({
           <span>Keputusan resmi antar-tahap besar (kunci Brief, lepas produksi) memakai <strong>Approval Gate</strong> di menu terpisah, bukan di sini.</span>
         </div>
       </div>
+      )}
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 text-xs font-bold">
+      <div className="scrollbar-none flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1 text-xs font-bold">
         <button
+          type="button"
           onClick={() => setActiveTab('tasks')}
-          className={`px-4 py-2 rounded-xl transition-all ${
+          className={`shrink-0 px-4 py-2 rounded-xl transition-all ${
             activeTab === 'tasks'
               ? 'bg-[#087E79] text-white shadow-2xs'
               : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -239,8 +256,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('blockers')}
-          className={`px-4 py-2 rounded-xl transition-all ${
+          className={`shrink-0 px-4 py-2 rounded-xl transition-all ${
             activeTab === 'blockers'
               ? 'bg-rose-600 text-white shadow-2xs'
               : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -250,8 +268,9 @@ export const TasksView: React.FC<TasksViewProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('decisions')}
-          className={`px-4 py-2 rounded-xl transition-all ${
+          className={`shrink-0 px-4 py-2 rounded-xl transition-all ${
             activeTab === 'decisions'
               ? 'bg-indigo-600 text-white shadow-2xs'
               : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -393,7 +412,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                   Dampak: {dec.impactDescription}
                 </p>
 
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   {dec.options.map((opt, i) => (
                     <button
                       key={i}
@@ -432,7 +451,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Kode Artikel</label>
                   <select
@@ -505,7 +524,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Kode Artikel</label>
                   <select

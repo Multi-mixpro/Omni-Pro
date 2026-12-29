@@ -330,6 +330,7 @@ export async function saveScoredIdeaToBank(
     title: string;
     scoreResult: IdeaScoreResult;
     businessUnitId?: string | null;
+    contentTheme?: string | null;
   },
 ) {
   const safeUrl = sanitizeHttpUrl(input.url);
@@ -368,14 +369,74 @@ export async function saveScoredIdeaToBank(
     platform,
     reference_urls: safeUrl ? [safeUrl] : [],
     prioritized: input.scoreResult.verdict === 'S-TIER',
+    queue_state: 'candidate',
   };
   if (input.businessUnitId) {
     row.business_unit_id = input.businessUnitId;
+  }
+  if (input.contentTheme?.trim()) {
+    row.content_theme = input.contentTheme.trim().slice(0, 80);
   }
 
   const { data, error } = await admin.from('creative_ideas').insert(row).select('id, title').single();
   if (error) throw new Error(`Gagal menyimpan ide ke MIX-PRO: ${error.message}`);
   return { id: data.id as string, title: data.title as string, duplicated: false };
+}
+
+export async function saveQuickIdeaToBank(
+  admin: SupabaseClient,
+  input: {
+    url?: string;
+    title: string;
+    brief?: string;
+    businessUnitId?: string | null;
+    contentTheme?: string | null;
+    prioritized?: boolean;
+    queueState?: 'candidate' | 'ready' | 'parked';
+  },
+) {
+  const safeUrl = sanitizeHttpUrl(input.url);
+  const platform = safeUrl ? detectPlatformFromUrl(safeUrl) : 'instagram';
+
+  if (safeUrl) {
+    const { data: existing } = await admin
+      .from('creative_ideas')
+      .select('id, title, business_unit_id')
+      .contains('reference_urls', [safeUrl])
+      .limit(1)
+      .maybeSingle();
+    if (existing) {
+      return {
+        id: existing.id as string,
+        title: existing.title as string,
+        businessUnitId: (existing.business_unit_id as string | null) ?? null,
+        platform,
+        duplicated: true,
+      };
+    }
+  }
+
+  const cleanTitle = (input.title || safeUrl || 'Referensi Baru dari Telegram').trim().slice(0, 155);
+  const row: Record<string, unknown> = {
+    title: cleanTitle,
+    brief: (input.brief ?? '').trim().slice(0, 1950),
+    platform,
+    reference_urls: safeUrl ? [safeUrl] : [],
+    prioritized: Boolean(input.prioritized),
+    queue_state: input.queueState ?? 'candidate',
+  };
+  if (input.businessUnitId) row.business_unit_id = input.businessUnitId;
+  if (input.contentTheme?.trim()) row.content_theme = input.contentTheme.trim().slice(0, 80);
+
+  const { data, error } = await admin.from('creative_ideas').insert(row).select('id, title, business_unit_id').single();
+  if (error) throw new Error(`Gagal menyimpan link ke Bank Ide MIX-PRO: ${error.message}`);
+  return {
+    id: data.id as string,
+    title: data.title as string,
+    businessUnitId: (data.business_unit_id as string | null) ?? null,
+    platform,
+    duplicated: false,
+  };
 }
 
 export async function logAiReportSafe(

@@ -117,7 +117,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const safeApprovals = pendingApprovals || [];
   const safeBlockers = blockers || [];
-  const safeDecisions = decisions || [];
+  const safeDecisions = (decisions || []).filter((d) => d.status === 'Pending');
 
   return (
     <div className="space-y-4 pb-10">
@@ -219,31 +219,53 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </span>
               </div>
             ))}
+
+            {/* Pending Decisions Card */}
+            {safeDecisions.slice(0, 2).map((dec) => (
+              <div
+                key={dec.id}
+                {...clickable(() => onSelectTab('tasks'))}
+                className="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200 hover:border-indigo-400 cursor-pointer transition-all space-y-1 shadow-2xs"
+              >
+                <div className="flex items-center justify-between text-[11px] font-mono font-bold">
+                  <span className="text-indigo-700">{dec.articleCode}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px]">
+                    Keputusan
+                  </span>
+                </div>
+                <p className="text-xs font-bold text-slate-900 line-clamp-1">
+                  {dec.question}
+                </p>
+                <span className="text-[10px] text-slate-500 block">
+                  Untuk: {dec.requestedToName}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       )}
 
-      {/* KPI Cards Grid */}
+      {/* KPI Cards Grid (Flat bordered — clean in Light & Dark Mode) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {/* Active Articles */}
         <div
           {...clickable(() => onSelectTab('pipeline', 'active'))}
-          className="p-3.5 rounded-2xl bg-gradient-to-br from-sky-50 to-sky-100/60 border border-sky-200 hover:border-sky-400 cursor-pointer transition-all shadow-2xs"
+          className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-sky-400 cursor-pointer transition-all shadow-2xs"
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-sky-900/70">Artikel Aktif</span>
-            <span className="p-1.5 rounded-full bg-white text-sky-600 shadow-2xs">
+            <span className="text-xs font-bold text-slate-600">Artikel Aktif</span>
+            <span className="p-1.5 rounded-lg bg-sky-50 text-sky-600">
               <Kanban className="w-4 h-4" />
             </span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-sky-950">{activeCount}</span>
-            <span className="text-[11px] text-sky-700/60 font-medium">/ {filteredArticles.length} total</span>
+            <span className="text-2xl font-black text-slate-900">{activeCount}</span>
+            <span className="text-[11px] text-slate-500 font-medium">/ {filteredArticles.length} total</span>
           </div>
-          <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/70 overflow-hidden">
+          <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
             <div className="h-full rounded-full bg-sky-600" style={{ width: `${pct(activeCount)}%` }} />
           </div>
-          <p className="text-[10px] text-sky-700 font-bold mt-1">
+          <p className="text-[10px] text-sky-600 font-bold mt-1">
             {pct(activeCount)}% aktif · {prospectCount} prospek baru
           </p>
         </div>
@@ -251,19 +273,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* At Risk & Overdue */}
         <div
           {...clickable(() => onSelectTab('pipeline', 'at_risk'))}
-          className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-50 to-amber-100/60 border border-amber-200 hover:border-amber-400 cursor-pointer transition-all shadow-2xs"
+          className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-amber-400 cursor-pointer transition-all shadow-2xs"
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-900/70">At Risk / Overdue</span>
-            <span className="p-1.5 rounded-full bg-white text-amber-600 shadow-2xs">
+            <span className="text-xs font-bold text-slate-600">At Risk / Overdue</span>
+            <span className="p-1.5 rounded-lg bg-amber-50 text-amber-600">
               <AlertTriangle className="w-4 h-4" />
             </span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-amber-800">{atRiskCount}</span>
-            <span className="text-[11px] text-amber-700/60 font-medium">artikel</span>
+            <span className="text-2xl font-black text-amber-600">{atRiskCount}</span>
+            <span className="text-[11px] text-slate-500 font-medium">artikel</span>
           </div>
-          <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/70 overflow-hidden">
+          <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
             <div className="h-full rounded-full bg-amber-500" style={{ width: `${pct(atRiskCount)}%` }} />
           </div>
           <p className="text-[10px] font-bold mt-1 text-rose-600">
@@ -274,41 +296,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Ready For Production */}
         <div
           {...clickable(() => onSelectTab('pipeline', 'ready_prod'))}
-          className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-50 to-emerald-100/60 border border-emerald-200 hover:border-emerald-400 cursor-pointer transition-all shadow-2xs"
+          className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-emerald-400 cursor-pointer transition-all shadow-2xs"
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-900/70">Siap Produksi</span>
-            <span className="p-1.5 rounded-full bg-white text-emerald-600 shadow-2xs">
+            <span className="text-xs font-bold text-slate-600">Siap Produksi</span>
+            <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
               <CheckCircle2 className="w-4 h-4" />
             </span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-emerald-800">{readyProdCount}</span>
-            <span className="text-[11px] text-emerald-700/60 font-medium">artikel</span>
+            <span className="text-2xl font-black text-emerald-600">{readyProdCount}</span>
+            <span className="text-[11px] text-slate-500 font-medium">artikel</span>
           </div>
-          <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/70 overflow-hidden">
+          <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
             <div className="h-full rounded-full bg-emerald-600" style={{ width: `${pct(readyProdCount)}%` }} />
           </div>
-          <p className="text-[10px] text-emerald-700 font-bold mt-1">
-            Readiness Gate lulus · rata-rata data {avgCompleteness}%
+          <p className="text-[10px] text-emerald-600 font-bold mt-1">
+            Readiness lulus · rata-rata data {avgCompleteness}%
           </p>
         </div>
 
         {/* Planned Budget */}
-        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-violet-50 to-violet-100/60 border border-violet-200 shadow-2xs">
+        <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs min-w-0">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-violet-900/70">Anggaran Produksi</span>
-            <span className="p-1.5 rounded-full bg-white text-violet-600 shadow-2xs">
+            <span className="text-xs font-bold text-slate-600 truncate">Anggaran Produksi</span>
+            <span className="p-1.5 rounded-lg bg-violet-50 text-violet-600 shrink-0">
               <DollarSign className="w-4 h-4" />
             </span>
           </div>
-          <div className="mt-1.5 flex items-baseline gap-1">
-            <span className="text-lg font-black text-violet-950 font-mono">
+          <div className="mt-1.5 min-w-0">
+            <span className="text-base sm:text-lg font-black text-slate-900 font-mono block truncate" title={formatIDR(totalPlannedBudget)}>
               {formatIDR(totalPlannedBudget)}
             </span>
           </div>
-          <p className="text-[10px] text-violet-700 font-medium mt-0.5">
-            {hppAboveTargetCount > 0 ? `${hppAboveTargetCount} artikel HPP melebihi target` : 'HPP sesuai budget'}
+          <p className="text-[10px] text-slate-500 font-medium mt-1 truncate">
+            {hppAboveTargetCount > 0 ? `${hppAboveTargetCount} artikel HPP > target` : 'HPP sesuai budget'}
           </p>
         </div>
       </div>
@@ -418,8 +440,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               key={art.id}
               className="paten-card rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between"
             >
-              {/* Card Body */}
-              <div className="p-3 space-y-2">
+              {/* Card Body — klik untuk langsung buka Workspace */}
+              <div
+                {...clickable(() => onOpenArticle(art.id, 'workspace'))}
+                className="p-3 space-y-2 cursor-pointer"
+              >
                 <div className="flex items-start gap-2.5">
                   <Thumb src={art.mainImage} alt={art.name} width={120} className="w-14 h-14 rounded-lg border border-slate-200 shrink-0" />
                   <div className="flex-1 min-w-0">

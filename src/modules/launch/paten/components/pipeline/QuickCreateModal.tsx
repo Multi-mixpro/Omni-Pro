@@ -26,6 +26,19 @@ import { formatIDR } from '../../utils/calculations';
 import { isCloudinaryUploadUrl, optimizedImageUrl } from '../../utils/cloudinary';
 import { buildCategoryDefaultSizeChart } from '../../data/measurementFields';
 import { getColorHexFromName } from '../../utils/colorUtils';
+import { draftArticleBriefWithAi } from '../../../creative/aiRepository';
+
+const SUPPORTED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+function buildAutoArticleCode(unitPrefix: string, category: CategoryType): string {
+  const brand = (unitPrefix || 'GG')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 3)
+    .toUpperCase() || 'GG';
+  const cat = category.replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase() || 'ART';
+  return `${brand}-${cat}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+}
 
 export interface PendingPhoto {
   file: File;
@@ -76,35 +89,64 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
 }) => {
   const isEditMode = !!editArticle;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const blobUrlsRef = useRef<string[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // AI Quick-Fill state (Gemini draft artikel dari 1 kalimat brief)
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [isAiDrafting, setIsAiDrafting] = useState(false);
+  const [aiDraftError, setAiDraftError] = useState<string | null>(null);
+  const [aiDraftCopywriting, setAiDraftCopywriting] = useState('');
+  const [aiDraftSellingPoints, setAiDraftSellingPoints] = useState<string[]>([]);
+
   useEffect(() => {
     if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 3200);
+    const timer = window.setTimeout(() => setNotice(null), 3800);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  // Kode artikel: default dibuat otomatis & terkunci. User dapat membuka kunci
-  // untuk memakai skema penomoran sendiri.
-  const [articleCode, setArticleCode] = useState(
-    () => editArticle?.code ?? `GG-JKT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
-  );
-  const [isCodeLocked, setIsCodeLocked] = useState(true);
-  const [codeError, setCodeError] = useState<string | null>(null);
+  useEffect(() => {
+    return () => {
+      blobUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      blobUrlsRef.current = [];
+    };
+  }, []);
+
+  // "Semua Unit Bisnis" adalah filter tampilan, bukan unit nyata — jangan
+  // dipakai sebagai unit artikel baru. Jatuhkan otomatis ke unit terdaftar pertama.
+  const { data: units = [] } = useWorkspaceUnits();
+  const activeUnits = useMemo(() => units.filter((unit) => unit.is_active), [units]);
+  const defaultBusinessUnit: BusinessUnit = isAllBusinessUnits(activeBusinessUnit) ? '' : activeBusinessUnit;
+  const [businessUnit, setBusinessUnit] = useState<BusinessUnit>(editArticle?.businessUnit ?? defaultBusinessUnit);
 
   // Form State: Step 1 — pada mode edit, diisi dari artikel yang sedang diubah.
   const [name, setName] = useState(editArticle?.name ?? '');
   const [category, setCategory] = useState<CategoryType>(editArticle?.category ?? 'Jacket / Hoodie');
-  const [subCategory, setSubCategory] = useState(editArticle?.subCategory ?? 'Outerwear Technical');
-  // "Semua Unit Bisnis" adalah filter tampilan, bukan unit nyata — jangan
-  // dipakai sebagai unit artikel baru. Jatuhkan ke unit terdaftar pertama.
-  const { data: units = [] } = useWorkspaceUnits();
-  const activeUnits = units.filter(unit => unit.is_active);
-  const defaultBusinessUnit: BusinessUnit = isAllBusinessUnits(activeBusinessUnit) ? '' : activeBusinessUnit;
-  const [businessUnit, setBusinessUnit] = useState<BusinessUnit>(editArticle?.businessUnit ?? defaultBusinessUnit);
+  const [subCategory, setSubCategory] = useState(editArticle?.subCategory ?? '');
+
+  // Kode artikel: default dibuat otomatis sesuai unit & kategori & terkunci.
+  const unitCodeOf = (unitName: string) => {
+    const matched = activeUnits.find((u) => u.name === unitName);
+    return matched?.code || unitName || 'GG';
+  };
+  const [articleCode, setArticleCode] = useState(
+    () => editArticle?.code ?? buildAutoArticleCode(defaultBusinessUnit || 'GG', editArticle?.category ?? 'Jacket / Hoodie'),
+  );
+  const [isCodeLocked, setIsCodeLocked] = useState(true);
+  const [codeError, setCodeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isEditMode || businessUnit || activeUnits.length === 0) return;
+    const firstUnit = activeUnits[0];
+    setBusinessUnit(firstUnit.name as BusinessUnit);
+    if (isCodeLocked) {
+      setArticleCode(buildAutoArticleCode(firstUnit.code || firstUnit.name, category));
+    }
+  }, [isEditMode, businessUnit, activeUnits, isCodeLocked, category]);
+
   const [genderTarget, setGenderTarget] = useState<'Men' | 'Women' | 'Unisex' | 'Kids'>(
     editArticle?.genderTarget ?? 'Unisex',
   );
@@ -139,7 +181,8 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
     return existing.length > 0 ? existing : [''];
   });
   const [briefIntent, setBriefIntent] = useState(editArticle?.briefIntent ?? '');
-  const [targetUserDescription] = useState(editArticle?.targetUserDescription ?? '');
+  const [targetUserDescription, setTargetUserDescription] = useState(editArticle?.targetUserDescription ?? '');
+  const [acceptanceCriteria, setAcceptanceCriteria] = useState(editArticle?.acceptanceCriteria ?? '');
 
   // Form State: Step 3 - Targets & Colorways & Complete Sizes (XS - 5XL)
   const [targetSampleDate, setTargetSampleDate] = useState(() => {
@@ -159,9 +202,9 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
   const [targetPriceMSRP, setTargetPriceMSRP] = useState<number>(editArticle?.targetPriceMSRP ?? 0);
   const [targetHPP, setTargetHPP] = useState<number>(editArticle?.targetHPP ?? 0);
 
-  // Size Set Checklist: Default all sizes selected (XS - 5XL)
+  // Size Set Checklist: Default standar S–XL (bisa pilih preset S-2XL / XS-5XL)
   const [selectedSizes, setSelectedSizes] = useState<string[]>(
-    editArticle?.sizeSet?.length ? [...editArticle.sizeSet] : [...ALL_SIZES],
+    editArticle?.sizeSet?.length ? [...editArticle.sizeSet] : ['S', 'M', 'L', 'XL'],
   );
 
   // Selected Color Variants from Registered Materials (preserves all existing colorways on edit)
@@ -204,10 +247,10 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
   const [isAddCustomColorOpen, setIsAddCustomColorOpen] = useState(false);
   const [customColorName, setCustomColorName] = useState('');
   const [customColorCode, setCustomColorCode] = useState('');
-  const [customColorHex] = useState('#3B82F6');
-  const [customColorMaterial] = useState('WP COLUMBIA');
+  const [customColorHex, setCustomColorHex] = useState('#3B82F6');
+  const [customColorMaterial, setCustomColorMaterial] = useState(() => materials[0]?.name || 'Kain WP Columbia');
   const [isCombination, setIsCombination] = useState(false);
-  const [customSecondaryHex] = useState('#E2E8F0');
+  const [customSecondaryHex, setCustomSecondaryHex] = useState('#E2E8F0');
   const [customComboNotes, setCustomComboNotes] = useState('');
 
   // Combined Available Colorways Catalog derived EXCLUSIVELY from Master Data (`materials` prop) + Custom Created
@@ -311,9 +354,76 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
     setNotice(`Varian warna '${newColor.name}' (${newColor.material}) berhasil ditambahkan!`);
   };
 
-  // Boleh disimpan bila nama terisi dan kode artikel valid (tidak kosong/bentrok).
-  const validUnit = activeUnits.some(unit => unit.name === businessUnit) ||
+  const handleAiQuickFill = async () => {
+    if (!aiPrompt.trim()) {
+      setAiDraftError('Tulis ide produk singkat terlebih dahulu (contoh: "Jaket bomber waterproof unisex untuk riding kota, jual 450rb").');
+      return;
+    }
+    setIsAiDrafting(true);
+    setAiDraftError(null);
+    try {
+      const response = await draftArticleBriefWithAi({
+        prompt: aiPrompt.trim(),
+        business_unit: businessUnit || activeUnits[0]?.name || undefined,
+      });
+      const draft = response.result;
+      setName(draft.name || name);
+      const validCategories: CategoryType[] = [
+        'Jacket / Hoodie',
+        'T-Shirt / Shirt',
+        'Pants / Shorts',
+        'Skirt / Dress',
+        'Hat / Cap',
+        'Bag / Backpack',
+        'Accessory / Custom',
+      ];
+      const nextCat: CategoryType = validCategories.includes(draft.category as CategoryType)
+        ? (draft.category as CategoryType)
+        : category;
+      setCategory(nextCat);
+      setSubCategory(draft.sub_category || subCategory);
+      setGenderTarget(draft.gender_target || genderTarget);
+      if (draft.season_collection) setSeasonCollection(draft.season_collection);
+      if (draft.brief_intent) setBriefIntent(draft.brief_intent);
+      if (draft.target_user) setTargetUserDescription(draft.target_user);
+      if (draft.acceptance_criteria) setAcceptanceCriteria(draft.acceptance_criteria);
+      if (draft.recommended_sizes?.length) setSelectedSizes(draft.recommended_sizes);
+      if (draft.target_hpp >= 0) setTargetHPP(draft.target_hpp);
+      if (draft.target_msrp >= 0) setTargetPriceMSRP(draft.target_msrp);
+      if (draft.copywriting) setAiDraftCopywriting(draft.copywriting);
+      if (draft.selling_points?.length) setAiDraftSellingPoints(draft.selling_points);
+      if (draft.colorways?.length) {
+        setSelectedColorways(
+          draft.colorways.map((c, idx) => ({
+            id: crypto.randomUUID(),
+            code: c.code || `AI-${String(idx + 1).padStart(2, '0')}`,
+            name: c.name,
+            hex: c.hex || getColorHexFromName(c.name),
+            materialSource: 'Rekomendasi AI',
+          })),
+        );
+      }
+      if (isCodeLocked && !isEditMode) {
+        setArticleCode(buildAutoArticleCode(unitCodeOf(businessUnit || activeUnits[0]?.name || 'GG'), nextCat));
+      }
+      setNotice('✨ Draft artikel lengkap (identitas, brief, warna, ukuran & target harga) berhasil disusun AI Gemini! Cek lalu klik Lanjut / Terbitkan.');
+    } catch (err) {
+      setAiDraftError(err instanceof Error ? err.message : 'Gagal menyusun draft artikel dengan AI Gemini.');
+    } finally {
+      setIsAiDrafting(false);
+    }
+  };
+
+  // Boleh disimpan bila nama terisi, unit bisnis valid, dan kode artikel valid (tidak kosong/bentrok).
+  const validUnit = activeUnits.some((unit) => unit.name === businessUnit) ||
     Boolean(editArticle && businessUnit === editArticle.businessUnit);
+  const validationHint = !name.trim()
+    ? 'Isi Nama Artikel terlebih dahulu.'
+    : !validUnit
+    ? 'Pilih Unit Bisnis terlebih dahulu.'
+    : !articleCode.trim()
+    ? 'Kode Artikel tidak boleh kosong.'
+    : codeError;
   const canSubmit = !!name.trim() && !!articleCode.trim() && !codeError && validUnit;
 
   if (isOpen === false) return null;
@@ -358,8 +468,19 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
     setUploadError(null);
     try {
       for (const file of queue) {
+        if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
+          setUploadError(`Format "${file.name}" belum didukung. Gunakan PNG, JPG, atau WEBP.`);
+          continue;
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+          setUploadError(`Ukuran "${file.name}" melebihi 10 MB. Kompres gambar dulu sebelum diunggah.`);
+          continue;
+        }
         // Artikel tersimpan diunggah langsung; artikel baru diunggah setelah dibuat.
         const url = onUploadPhoto ? await onUploadPhoto(file) : URL.createObjectURL(file);
+        if (!onUploadPhoto && url.startsWith('blob:')) {
+          blobUrlsRef.current.push(url);
+        }
 
         if (!url) continue;
 
@@ -392,6 +513,11 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
 
   const handleRemovePhoto = (id: string) => {
     setProductPhotos((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target?.url.startsWith('blob:')) {
+        URL.revokeObjectURL(target.url);
+        blobUrlsRef.current = blobUrlsRef.current.filter((u) => u !== target.url);
+      }
       const filtered = prev.filter((p) => p.id !== id);
       // Ensure at least one primary photo if any photo remains
       if (filtered.length > 0 && !filtered.some((p) => p.isPrimary)) {
@@ -442,6 +568,14 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
     setSelectedSizes(['S', 'M', 'L', 'XL']);
   };
 
+  const handleSelectExtendedSizes = () => {
+    setSelectedSizes(['S', 'M', 'L', 'XL', '2XL']);
+  };
+
+  const handleSelectAllSizeOne = () => {
+    setSelectedSizes(['All Size']);
+  };
+
   // Handlers for Color Variants
   const handleToggleColorway = (col: { name: string; code: string; hex: string; material?: string }) => {
     const exists = selectedColorways.some((c) => c.name === col.name);
@@ -465,7 +599,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
     if (!canSubmit) return;
 
     // Kode artikel: pakai nilai dari field (otomatis bila terkunci, custom bila dibuka).
-    const code = articleCode.trim() || `GG-${category.slice(0, 3).toUpperCase()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    const code = articleCode.trim() || buildAutoArticleCode(unitCodeOf(businessUnit), category);
 
     // Tanpa foto: biarkan kosong. Jangan diam-diam memasang foto stok
     // yang tidak berhubungan dengan produk nyata.
@@ -526,6 +660,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
         targetReleaseDate,
         briefIntent,
         targetUserDescription,
+        acceptanceCriteria,
         references: referenceList,
         targetPriceMSRP,
         targetHPP,
@@ -563,7 +698,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
       pimproName: ownerName,
       briefIntent,
       targetUserDescription,
-      acceptanceCriteria: '',
+      acceptanceCriteria,
       references: referenceList,
       targetPriceMSRP,
       targetHPP,
@@ -571,14 +706,10 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
       colorways: colorwayList,
       sizeSet: sizeList,
       baseSize: sizeList.includes('M') ? 'M' : sizeList[0] || 'M',
-      sizeChart: (editArticle as unknown as Article | null)?.sizeChart?.length ? (editArticle as unknown as Article).sizeChart : buildCategoryDefaultSizeChart(category, sizeList),
+      sizeChart: buildCategoryDefaultSizeChart(category, sizeList),
       sampleIterations: [],
-      costComponents: [
-        { id: 'cc-1', name: 'Material & Accessory Subtotal', category: 'Material', calculationMethod: 'per_unit', amount: targetHPP * 0.65, isIncluded: true, isCustom: false },
-        { id: 'cc-2', name: 'CMT Jahit & Potong', category: 'CMT & Service', calculationMethod: 'per_unit', amount: targetHPP * 0.25, isIncluded: true, isCustom: false },
-        { id: 'cc-3', name: 'Packaging & Finishing', category: 'Packaging & Logistics', calculationMethod: 'per_unit', amount: targetHPP * 0.10, isIncluded: true, isCustom: false },
-      ],
-      calculatedHPP: targetHPP,
+      costComponents: [],
+      calculatedHPP: 0,
       priceSimulation: {
         targetMarginPercent: targetPriceMSRP > 0 ? Number((((targetPriceMSRP - targetHPP) / targetPriceMSRP) * 100).toFixed(1)) : 0,
         sellingChannel: 'E-Commerce & Retail',
@@ -591,6 +722,8 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
         breakEvenQuantity: 50,
       },
       scenarios: [],
+      copywriting: aiDraftCopywriting || undefined,
+      sellingPoints: aiDraftSellingPoints.length > 0 ? aiDraftSellingPoints : undefined,
       readinessChecklist: [
         { id: 'rc-1', requirement: 'Product Brief Terkunci', stage: 'Prospect', isCritical: true, isCompleted: true, ownerRole: 'Pimpro' },
         { id: 'rc-2', requirement: 'BOM & Material Utama Ditetapkan', stage: 'Specification', isCritical: true, isCompleted: false, ownerRole: 'Sourcing' },
@@ -615,8 +748,8 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col my-auto max-h-[92vh]">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+      <div className="bg-white w-full max-w-2xl rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col my-auto h-[96dvh] sm:h-auto sm:max-h-[92dvh]">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
           <div>
@@ -659,43 +792,98 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
 
         {/* Wizard Steps Indicator */}
         <div className="grid grid-cols-3 border-b border-slate-200 text-[11px] font-bold text-center bg-slate-50">
-          <div
+          <button
+            type="button"
             onClick={() => setStep(1)}
-            className={`py-2.5 px-3 cursor-pointer transition-all border-r border-slate-200 ${
+            className={`py-2.5 px-2 sm:px-3 cursor-pointer transition-all border-r border-slate-200 ${
               step === 1
                 ? 'bg-white text-[#087E79] border-b-2 border-b-[#087E79] shadow-2xs'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
-            1. Identitas Artikel
-          </div>
-          <div
-            onClick={() => name && setStep(2)}
-            className={`py-2.5 px-3 cursor-pointer transition-all border-r border-slate-200 ${
+            1. Identitas
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (canSubmit) setStep(2);
+              else if (validationHint) setNotice(validationHint);
+            }}
+            className={`py-2.5 px-2 sm:px-3 cursor-pointer transition-all border-r border-slate-200 ${
               step === 2
                 ? 'bg-white text-[#087E79] border-b-2 border-b-[#087E79] shadow-2xs'
-                : 'text-slate-500 hover:text-slate-900'
+                : canSubmit
+                ? 'text-slate-500 hover:text-slate-900'
+                : 'text-slate-400'
             }`}
           >
-            2. Foto & Referensi ({productPhotos.length} Foto)
-          </div>
-          <div
-            onClick={() => name && setStep(3)}
-            className={`py-2.5 px-3 cursor-pointer transition-all ${
+            2. Brief & Foto ({productPhotos.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (canSubmit) setStep(3);
+              else if (validationHint) setNotice(validationHint);
+            }}
+            className={`py-2.5 px-2 sm:px-3 cursor-pointer transition-all ${
               step === 3
                 ? 'bg-white text-[#087E79] border-b-2 border-b-[#087E79] shadow-2xs'
-                : 'text-slate-500 hover:text-slate-900'
+                : canSubmit
+                ? 'text-slate-500 hover:text-slate-900'
+                : 'text-slate-400'
             }`}
           >
-            3. Target & Warna ({selectedSizes.length} Size)
-          </div>
+            3. Harga & Warna ({selectedSizes.length})
+          </button>
         </div>
 
         {/* Form Body */}
-        <div className="p-5 overflow-y-auto space-y-5 flex-1 text-slate-900 text-xs">
+        <div className="p-4 sm:p-5 overflow-y-auto space-y-5 flex-1 text-slate-900 text-xs">
           {/* STEP 1: IDENTITAS ARTIKEL */}
           {step === 1 && (
             <div className="space-y-4">
+              {/* AI Quick-Fill Artikel (Gemini) */}
+              {!isEditMode && (
+                <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-950">
+                      <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                      AI Quick-Fill Artikel (Gemini)
+                    </span>
+                    <span className="text-[10px] font-bold text-indigo-600">Isi 1 kalimat → autofill 3 step</span>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={aiPrompt}
+                      onChange={(e) => {
+                        setAiPrompt(e.target.value);
+                        if (aiDraftError) setAiDraftError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleAiQuickFill();
+                        }
+                      }}
+                      placeholder="Contoh: Jaket bomber waterproof unisex GG Supply untuk hujan kota, jual 450rb, warna hitam & olive"
+                      className="flex-1 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={isAiDrafting}
+                      onClick={() => void handleAiQuickFill()}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50 shrink-0 cursor-pointer"
+                    >
+                      {isAiDrafting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      <span>{isAiDrafting ? 'Menyusun…' : 'Generate Draft AI'}</span>
+                    </button>
+                  </div>
+                  {aiDraftError && (
+                    <p className="text-[11px] font-semibold text-rose-600">{aiDraftError}</p>
+                  )}
+                </div>
+              )}
               {/* Kode Artikel — otomatis & terkunci, dapat dibuka untuk penomoran custom */}
               <div>
                 <label className="block text-xs font-extrabold text-slate-900 mb-1">
@@ -781,9 +969,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                       // Kode otomatis ikut prefix kategori — kecuali user memakai kode custom
                       // atau sedang mengedit artikel yang kodenya sudah beredar.
                       if (isCodeLocked && !isEditMode) {
-                        setArticleCode(
-                          `GG-${nextCategory.slice(0, 3).toUpperCase()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
-                        );
+                        setArticleCode(buildAutoArticleCode(unitCodeOf(businessUnit), nextCategory));
                       }
                     }}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900 focus:border-[#087E79] focus:outline-none cursor-pointer"
@@ -815,12 +1001,20 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-extrabold text-slate-900 mb-1">
-                    Unit Bisnis
+                    Unit Bisnis <span className="text-rose-600">*</span>
                   </label>
                   <select
                     value={businessUnit}
-                    onChange={(e) => setBusinessUnit(e.target.value as BusinessUnit)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-900 focus:border-[#087E79] focus:outline-none cursor-pointer"
+                    onChange={(e) => {
+                      const nextUnit = e.target.value as BusinessUnit;
+                      setBusinessUnit(nextUnit);
+                      if (isCodeLocked && !isEditMode && nextUnit) {
+                        setArticleCode(buildAutoArticleCode(unitCodeOf(nextUnit), category));
+                      }
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl border bg-white text-xs font-semibold text-slate-900 focus:border-[#087E79] focus:outline-none cursor-pointer ${
+                      !validUnit ? 'border-amber-400' : 'border-slate-200'
+                    }`}
                   >
                     <option value="">Pilih unit bisnis</option>
                     {Array.from(
@@ -909,8 +1103,8 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                           </div>
                         )}
 
-                        {/* Actions Overlay */}
-                        <div className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 p-2">
+                        {/* Actions Overlay (always reachable on touch, hover on desktop) */}
+                        <div className="absolute inset-x-0 bottom-0 sm:inset-0 bg-slate-900/55 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center justify-end sm:justify-center gap-1.5 p-1.5 sm:p-2">
                           {!photo.isPrimary && (
                             <button
                               onClick={() => handleSetPrimaryPhoto(photo.id)}
@@ -954,7 +1148,7 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept="image/*,.webp,.png,.jpg,.jpeg,.gif,.bmp,.svg,.avif,.heic,.heif"
+                        accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                         multiple
                         className="hidden"
                         onChange={(e) => void handleUploadFiles(e.target.files)}
@@ -1088,18 +1282,46 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                 </div>
               </div>
 
-              {/* SECTION: ARAH DESAIN & BRIEF */}
-              <div>
-                <label className="block text-xs font-extrabold text-slate-900 mb-1">
-                  Arah Desain & Concept Brief Singkat
-                </label>
-                <textarea
-                  rows={3}
-                  value={briefIntent}
-                  onChange={(e) => setBriefIntent(e.target.value)}
-                  placeholder="Jelaskan inspirasi konsep, fitur kunci, atau target spesifikasi unik produk ini..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:border-[#087E79] focus:outline-none"
-                />
+              {/* SECTION: ARAH DESAIN, TARGET PENGGUNA & KRITERIA KELULUSAN */}
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-extrabold text-slate-900 mb-1">
+                    Arah Desain & Concept Brief Singkat
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={briefIntent}
+                    onChange={(e) => setBriefIntent(e.target.value)}
+                    placeholder="Jelaskan inspirasi konsep, fitur kunci, atau target spesifikasi unik produk ini..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:border-[#087E79] focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-900 mb-1">
+                      Target Pengguna & Gaya Pemakaian
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={targetUserDescription}
+                      onChange={(e) => setTargetUserDescription(e.target.value)}
+                      placeholder="Contoh: Komuter muda usia 20-35 thn, riding & hangout harian..."
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:border-[#087E79] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-900 mb-1">
+                      Kriteria Kelulusan (Acceptance Criteria)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={acceptanceCriteria}
+                      onChange={(e) => setAcceptanceCriteria(e.target.value)}
+                      placeholder="Contoh: Jahitan tahan air, saku muat HP 6.7 inci, tidak panas dipakai siang..."
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:border-[#087E79] focus:outline-none"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -1171,20 +1393,34 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleSelectAllSizes}
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-bold transition-all"
-                    >
-                      Pilih Semua (XS-5XL)
-                    </button>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={handleSelectStandardSizes}
                       className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-bold transition-all"
                     >
-                      S - XL
+                      S–XL
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSelectExtendedSizes}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-bold transition-all"
+                    >
+                      S–2XL
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSelectAllSizes}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-bold transition-all"
+                    >
+                      XS–5XL
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSelectAllSizeOne}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-bold transition-all"
+                    >
+                      All Size
                     </button>
                   </div>
                 </div>
@@ -1239,7 +1475,8 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
                   </button>
                 </div>
 
-                {/* Inline Form to                 {isAddCustomColorOpen && (
+                {/* Inline Form to Add Custom Colorway */}
+                {isAddCustomColorOpen && (
                   <div className="p-3 bg-emerald-50/80 rounded-xl border border-emerald-200 space-y-3 animate-fadeIn">
                     <div className="text-xs font-extrabold text-emerald-950 flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
@@ -1583,23 +1820,33 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
-          {isEditMode ? (
-            <button
-              onClick={onClose}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer"
-            >
-              Batal
-            </button>
-          ) : (
-            <button
-              onClick={() => handleSubmit(true)}
-              disabled={!canSubmit}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors shadow-2xs cursor-pointer"
-            >
-              Simpan Draft
-            </button>
-          )}
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {isEditMode ? (
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer"
+              >
+                Batal
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleSubmit(true)}
+                disabled={!canSubmit}
+                title={validationHint || 'Simpan sebagai draft prospek'}
+                className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 transition-colors shadow-2xs cursor-pointer"
+              >
+                Simpan Draft
+              </button>
+            )}
+            {!canSubmit && validationHint && (
+              <span className="hidden sm:inline text-[11px] font-semibold text-amber-700">
+                {validationHint}
+              </span>
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
             {step > 1 && (

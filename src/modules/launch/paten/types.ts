@@ -489,6 +489,13 @@ export interface Article {
   // Launch Details
   copywriting?: string;
   sellingPoints?: string[];
+  contentAngles?: Array<{
+    title: string;
+    platform: 'instagram' | 'tiktok' | 'youtube';
+    hook: string;
+    brief: string;
+    deliverable: string;
+  }>;
   launchChecklist?: { item: string; done: boolean }[];
   syncedCreativeCampaignId?: string;
   syncedCreativeAt?: string;

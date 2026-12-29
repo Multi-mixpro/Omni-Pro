@@ -7,7 +7,7 @@ import {
   Printer,
 } from 'lucide-react';
 import { Article } from '../../types';
-import { formatIDR, calculateBOMTotal } from '../../utils/calculations';
+import { formatIDR, calculateBOMTotal, calculateHPP, calculateMarginPercent } from '../../utils/calculations';
 import { ProductImage } from '../shared/ProductImage';
 
 interface ArticleDetailViewProps {
@@ -21,34 +21,47 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
     window.print();
   };
 
-  const handleCopyShareLink = () => {
+  const handleCopyShareLink = async () => {
     const shareUrl = `${window.location.origin}/launch/app/projects/${encodeURIComponent(article.id)}?view=detail`;
-    navigator.clipboard.writeText(shareUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2500);
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      window.prompt('Salin tautan Tech Pack berikut:', shareUrl);
+    }
   };
 
   const bomTotal = calculateBOMTotal(article.materials || []);
+  const liveHPP = calculateHPP(article);
+  const otherCosts = Math.max(0, liveHPP - bomTotal);
+  const liveMargin = calculateMarginPercent(article.targetPriceMSRP, liveHPP);
+  const isSpecLocked = article.costConfidence === 'Locked - Production' || article.stage === 'Production' || article.stage === 'Launch';
 
   return (
     <div className="max-w-[1400px] mx-auto p-1 sm:p-3 space-y-5 print:p-0 print:max-w-none">
       {/* Top Header & Export Controls */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-              Final Specification Locked
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+              isSpecLocked
+                ? 'bg-emerald-100 text-emerald-800'
+                : 'bg-amber-100 text-amber-800'
+            }`}>
+              {isSpecLocked ? 'Spesifikasi Terkunci' : `Draft Tech Pack · ${article.stage}`}
             </span>
             <span className="text-[11px] text-slate-500 font-medium">Product Development Pack</span>
           </div>
-          <h2 className="text-xl font-extrabold text-slate-900 mt-0.5">
+          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5">
             Spesifikasi Lengkap Terintegrasi: {article.name}
           </h2>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={handleCopyShareLink}
+            type="button"
+            onClick={() => void handleCopyShareLink()}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"
           >
             {copiedLink ? (
@@ -59,6 +72,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
           </button>
 
           <button
+            type="button"
             onClick={handlePrint}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#087E79] text-white text-xs font-bold hover:bg-[#066864] transition-colors shadow-2xs"
           >
@@ -71,7 +85,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
       {/* Tech Pack Document Area */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-8 shadow-2xs">
         {/* Document Header */}
-        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 border-b-2 border-slate-900 pb-4">
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 border-b-2 border-slate-300 pb-4">
           <div>
             <h1 className="text-lg sm:text-2xl font-black text-slate-900 uppercase tracking-wider">
               TECH PACK & SPESIFIKASI PRODUK
@@ -199,7 +213,8 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
             2. Bill of Materials (BOM) & Spesifikasi Kain
           </h3>
 
-          <table className="w-full text-left text-xs border-collapse">
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <table className="w-full min-w-[600px] text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-500">
                 <th className="py-2 px-3">Komponen</th>
@@ -227,6 +242,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
               </tr>
             </tbody>
           </table>
+          </div>
         </div>
 
         {/* 3. Spesifikasi Pola, Model & Konstruksi Garment */}
@@ -317,7 +333,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
 
         {/* 4. Size Chart Table */}
         <div className="space-y-2">
-          <h3 className="font-extrabold text-xs sm:text-sm text-slate-900 uppercase border-b-2 border-slate-900 pb-1">
+          <h3 className="font-extrabold text-xs sm:text-sm text-slate-900 uppercase border-b-2 border-slate-300 pb-1">
             4. Size Chart & Spesifikasi Ukuran (cm)
           </h3>
 
@@ -370,11 +386,11 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">CMT & Service Subtotal</span>
-                <span className="font-mono font-semibold text-slate-900">{formatIDR(article.calculatedHPP - bomTotal)}</span>
+                <span className="font-mono font-semibold text-slate-900">{formatIDR(otherCosts)}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-slate-200 font-extrabold text-sm text-slate-900">
-                <span>HPP PRODUKSI FIX:</span>
-                <span className="font-mono text-[#087E79]">{formatIDR(article.calculatedHPP)}</span>
+                <span>HPP PRODUKSI TERHITUNG:</span>
+                <span className="font-mono text-[#087E79]">{formatIDR(liveHPP)}</span>
               </div>
             </div>
           </div>
@@ -388,7 +404,9 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Projected Gross Margin %</span>
-                <span className="font-mono font-bold text-emerald-700">{article.priceSimulation?.projectedGrossMarginPercent || 70}%</span>
+                <span className={`font-mono font-bold ${liveMargin >= 30 ? 'text-emerald-700' : liveMargin > 0 ? 'text-amber-700' : 'text-slate-500'}`}>
+                  {article.targetPriceMSRP > 0 ? `${liveMargin}%` : '—'}
+                </span>
               </div>
             </div>
           </div>

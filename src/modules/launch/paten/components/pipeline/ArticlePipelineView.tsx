@@ -250,11 +250,11 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
             <select
               value={selectedStageFilter}
               onChange={(e) => setSelectedStageFilter(e.target.value)}
-              className="flex-1 sm:flex-none px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#087E79]"
+              className="min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#087E79]"
             >
               <option value="All">Semua Tahap Stage</option>
               {STAGES.map((s) => (
@@ -267,7 +267,7 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
             <select
               value={selectedHealthFilter}
               onChange={(e) => setSelectedHealthFilter(e.target.value)}
-              className="flex-1 sm:flex-none px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#087E79]"
+              className="min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#087E79]"
             >
               <option value="All">Semua Schedule Health</option>
               <option value="On Track">On Track</option>
@@ -280,7 +280,7 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
                 aria-label="Kelompokkan artikel"
                 value={groupBy}
                 onChange={(e) => setGroupBy(e.target.value as 'none' | 'category' | 'stage')}
-                className="flex-1 sm:flex-none px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#087E79]"
+                className="col-span-2 sm:col-span-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#087E79]"
               >
                 <option value="none">Tanpa grup</option>
                 <option value="category">Per kategori</option>
@@ -300,7 +300,7 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
             {hasFilter ? 'Longgarkan pencarian atau filter.' : 'Mulai dari tombol Tambah Artikel.'}
           </p>
           {hasFilter && (
-            <button type="button" onClick={resetFilters} className="mt-3 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white">
+            <button type="button" onClick={resetFilters} className="mt-3 rounded-lg bg-[#087E79] hover:bg-[#066864] px-3.5 py-2 text-xs font-bold text-white">
               Hapus semua filter
             </button>
           )}

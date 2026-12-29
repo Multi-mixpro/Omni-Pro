@@ -270,6 +270,33 @@ export function draftProductSpecWithAi(input: {
   });
 }
 
+export interface AiArticleBriefDraft {
+  name: string;
+  category: string;
+  sub_category: string;
+  gender_target: 'Unisex' | 'Men' | 'Women' | 'Kids';
+  season_collection: string;
+  brief_intent: string;
+  target_user: string;
+  acceptance_criteria: string;
+  recommended_sizes: string[];
+  colorways: Array<{ name: string; code: string; hex: string }>;
+  target_hpp: number;
+  target_msrp: number;
+  copywriting: string;
+  selling_points: string[];
+}
+
+export function draftArticleBriefWithAi(input: {
+  prompt: string;
+  business_unit?: string;
+}) {
+  return callAiEndpoint<{ ok: true; result: AiArticleBriefDraft }>({
+    action: 'draft_article_brief',
+    ...input,
+  });
+}
+
 export function syncArticleToCreativeWithAi(input: {
   article_code?: string;
   article_name: string;
@@ -284,6 +311,7 @@ export function syncArticleToCreativeWithAi(input: {
     ok: true;
     campaign: { id: string; name: string };
     tasks_created: number;
+    tasks_skipped?: number;
     tasks: Array<{ id: string; title: string; platform: string }>;
     creative_url: string;
   }>({

@@ -45,7 +45,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ article, onUpdateArtic
 
     const mats = assignedMaterialIds.size > 0
       ? masterMaterials.filter((m) => assignedMaterialIds.has(m.id))
-      : [];
+      : masterMaterials.filter((m) => (m.availableColors?.length ?? 0) > 0);
 
     for (const mat of mats) {
       if (!mat.availableColors?.length) continue;

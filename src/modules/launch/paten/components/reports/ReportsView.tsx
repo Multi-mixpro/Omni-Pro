@@ -96,7 +96,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ articles }) => {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-1 shadow-2xs">
           <span className="text-[11px] font-bold text-slate-500">Total Artikel Pipa</span>
           <span className="text-2xl font-black text-slate-900 block">{totalArticles} Artikel</span>
@@ -132,7 +132,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ articles }) => {
           <span className="text-2xl font-black text-slate-900 block font-mono">
             {atRiskCount > 0 ? `${atRiskCount} Hambatan` : '100% On-Track'}
           </span>
-          <span className="text-[10px] text-rose-700 font-bold block">
+          <span className={`text-[10px] font-bold block ${atRiskCount > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
             {atRiskCount > 0 ? 'Memerlukan mitigasi blocker' : 'Seluruh jadwal aman'}
           </span>
         </div>
