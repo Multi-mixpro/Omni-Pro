@@ -53,6 +53,23 @@ export async function saveAccount(draft: Omit<SocialAccount, 'id' | 'updated_at'
   return data.id as string;
 }
 
+export async function patchAccountFields(
+  id: string,
+  updatedAt: string,
+  patch: Partial<Pick<SocialAccount, 'account_stage' | 'daily_post_quota' | 'monetization_goal' | 'is_active' | 'niche_pillar' | 'voice_persona'>>,
+) {
+  const { data, error } = await supabase
+    .from('creative_accounts')
+    .update(patch)
+    .eq('id', id)
+    .eq('updated_at', updatedAt)
+    .select('id')
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('Akun berubah. Segarkan sebelum menyimpan.');
+  return data.id as string;
+}
+
 export async function accountSnapshots(id: string, page: number, signal: AbortSignal) {
   const { data, error } = await supabase.from('creative_account_snapshots').select('period_start,period_end,source,followers,views,reach,link_clicks')
     .eq('account_id', id).order('period_end', { ascending: false }).order('period_start', { ascending: false }).order('source')

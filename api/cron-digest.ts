@@ -4,7 +4,7 @@
  *
  * Modes:
  *   ?mode=morning  -> 08:00 WIB daily operational briefing to Telegram
- *   ?mode=evening  -> 20:00 WIB daily publish check & reminder to Telegram
+ *   ?mode=evening  -> 20:00 WIB daily publish check & reminder (optional external trigger)
  *   ?mode=weekly   -> Monday 08:30 WIB AI Gemini Executive Report to Telegram
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -14,13 +14,15 @@ import {
   logAiReportSafe,
 } from '../server/creativeAutomation.js';
 import { analyzeChannelPerformance } from '../server/geminiCreative.js';
-import { broadcastToAllowedChats, escapeHtml } from '../server/telegramBot.js';
+import { broadcastToAllowedChats, escapeHtml, safeSecretEqual } from '../server/telegramBot.js';
+
+export const config = { maxDuration: 60 };
 
 function isAuthorizedCron(req: VercelRequest): boolean {
   const expected = process.env.CRON_SECRET?.trim();
   if (!expected) return false;
-  const auth = req.headers.authorization ?? '';
-  return auth === `Bearer ${expected}`;
+  const auth = String(req.headers.authorization ?? '').trim();
+  return safeSecretEqual(auth, `Bearer ${expected}`);
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -79,9 +81,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const lines = [
       `<b>${title}</b> (${escapeHtml(payload.generatedAtWib)})`,
-      `• Antrean: ${t.todo} | Dikerjakan: ${t.doing} | <b>Menunggu Review: ${t.review}</b>`,
+      `• Antrean: ${t.todo} | Dikerjakan: ${t.doing} | <b>Review: ${t.review}</b>`,
       `• <b>Siap Tayang: ${t.ready}</b> | Selesai: ${t.done} | Terlambat: <b>${t.overdue}</b>`,
-      `• Total Akun Aktif Terpantau: <b>${payload.accounts.length}</b>`,
+      `• Akun Aktif: <b>${payload.accounts.length}</b> | Ide S-Tier: <b>${payload.ideasBacklog.prioritized}</b> | Antrean Render: <b>${payload.renderJobs.queued}</b>`,
     ];
 
     if (reviewTasks.length) {
@@ -104,14 +106,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       lines.push('', '<i>Balas /analisa untuk laporan mendalam AI Gemini atau kirim link referensi untuk kurasi otomatis.</i>');
     }
 
-    const firstReview = reviewTasks[0];
+    const inlineKeyboard = reviewTasks.slice(0, 3).map((item) => [
+      { text: `✅ ACC: ${item.title.slice(0, 20)}`, callback_data: `approve_task:${item.id}` },
+      { text: '🔁 Revisi', callback_data: `revise_task:${item.id}` },
+    ]);
+
     const delivery = await broadcastToAllowedChats(lines.join('\n'), {
-      inlineKeyboard: firstReview
-        ? [[
-            { text: `✅ ACC: ${firstReview.title.slice(0, 22)}`, callback_data: `approve_task:${firstReview.id}` },
-            { text: '🔁 Revisi', callback_data: `revise_task:${firstReview.id}` },
-          ]]
-        : undefined,
+      inlineKeyboard: inlineKeyboard.length ? inlineKeyboard : undefined,
     });
 
     await logAiReportSafe(admin, {

@@ -104,9 +104,7 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
   const templatesQuery = useQuery({
     queryKey: ['creative-copy-library', unit],
     queryFn: ({ signal }) => copyTemplates(signal, unit),
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: true,
-    staleTime: 0,
+    staleTime: 30_000,
   });
 
   const removeIdeaMutation = useMutation({

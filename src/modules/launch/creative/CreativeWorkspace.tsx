@@ -36,7 +36,8 @@ const CreativeManagement = lazy(() => import('./CreativeManagement').then(module
 const CreativeAssetLibrary = lazy(() => import('./CreativeAssetLibrary').then(module => ({ default: module.CreativeAssetLibrary })));
 const CreativeAccess = lazy(() => import('./CreativeAccess').then(module => ({ default: module.CreativeAccess })));
 const TaskRoutinesHub = lazy(() => import('./TaskRoutinesHub').then(module => ({ default: module.TaskRoutinesHub })));
-const sectionLoading = <p role="status" className="p-4 text-sm text-slate-600">Memuat bagian ini…</p>;
+const CreativeAiAssistant = lazy(() => import('./CreativeAiAssistant').then(module => ({ default: module.CreativeAiAssistant })));
+const sectionLoading = <p role="status" className="p-4 text-sm text-slate-600 dark:text-slate-400">Memuat bagian ini…</p>;
 
 const panel = 'rounded-3xl border border-slate-200/80 bg-white/95 p-4 sm:p-5 shadow-[0_4px_24px_-4px_rgba(15,23,42,0.04)] backdrop-blur-xs dark:border-slate-800/80 dark:bg-[#111622]/95';
 const defaultFilters: Filters = { platform: '', status: '', assignee: '', workstream: '', order: 'due_on' };
@@ -100,9 +101,13 @@ const nextAction = {
   ready: { status: 'done', label: 'Tandai selesai' },
 } as const;
 const statusColor: Record<Task['status'], string> = {
-  todo: 'bg-slate-100 text-slate-700', doing: 'bg-sky-100 text-sky-800', review: 'bg-indigo-100 text-indigo-800',
-  ready: 'bg-teal-100 text-teal-800', done: 'bg-emerald-100 text-emerald-800',
-  blocked: 'bg-amber-100 text-amber-900', cancelled: 'bg-slate-100 text-slate-600',
+  todo: 'bg-slate-100 text-slate-700 dark:bg-slate-700/60 dark:text-slate-200',
+  doing: 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200',
+  review: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200',
+  ready: 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200',
+  done: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200',
+  blocked: 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200',
+  cancelled: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
 };
 
 function EditorDialog({ children, onClose, wide, label = 'Form pekerjaan kreatif' }: { children: ReactNode; onClose: () => void; wide?: boolean; label?: string }) {
@@ -151,6 +156,8 @@ export default function CreativeWorkspace({ userId, userName, canEdit, canRemove
   const [taskSearch, setTaskSearch] = useState('');
   const [campaignSearch, setCampaignSearch] = useState('');
   const [commandOpen, setCommandOpen] = useState(false);
+  const [globalAiOpen, setGlobalAiOpen] = useState(false);
+  const [showClosedLanes, setShowClosedLanes] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -384,6 +391,9 @@ export default function CreativeWorkspace({ userId, userName, canEdit, canRemove
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         void client.invalidateQueries({ queryKey: ['creative', userId] });
+        void client.invalidateQueries({ queryKey: ['creative', 'routines-hub'] });
+        void client.invalidateQueries({ queryKey: ['creative', 'ai-reports'] });
+        void client.invalidateQueries({ queryKey: ['creative', 'render-jobs'] });
         void client.invalidateQueries({ queryKey: ['business-execution', userId] });
         void client.invalidateQueries({ queryKey: ['creative-copy-library'] });
       }, 450);
@@ -396,6 +406,8 @@ export default function CreativeWorkspace({ userId, userName, canEdit, canRemove
       .on('postgres_changes', { event: '*', schema: 'public', table: 'creative_publications' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'creative_channel_activations' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'creative_copy_library' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'creative_ai_reports' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'creative_render_jobs' }, scheduleRefresh)
       .subscribe();
     return () => {
       if (timer) clearTimeout(timer);
@@ -416,7 +428,9 @@ export default function CreativeWorkspace({ userId, userName, canEdit, canRemove
     return true;
   };
   const tasksOnPage = (taskQuery.data?.slice(0, PAGE_SIZE) ?? []).filter(matchTaskFilter);
-  const boardStatuses: Task['status'][] = ['todo', 'doing', 'review', 'ready', 'blocked', 'done', 'cancelled'];
+  const boardStatuses: Task['status'][] = showClosedLanes
+    ? ['todo', 'doing', 'review', 'ready', 'blocked', 'done', 'cancelled']
+    : ['todo', 'doing', 'review', 'ready', 'blocked'];
   const taskGroups = taskView === 'board'
     ? boardStatuses.map(status => {
       const lane = boardQuery.data?.find(row => row.stage === status);
@@ -437,7 +451,7 @@ export default function CreativeWorkspace({ userId, userName, canEdit, canRemove
       <aside className="creative-sidebar self-start space-y-3 overflow-x-hidden rounded-3xl p-3.5 pb-5 lg:sticky lg:top-4" data-mobile-expanded={menuOpen}>
         <div className="creative-sidebar-head flex items-center justify-between gap-2 px-1 py-1">
           <div className="flex min-w-0 items-center gap-2.5"><span className="creative-mark grid h-9 w-9 shrink-0 place-items-center rounded-[12px] text-white"><Command size={17} /></span>
-            <div className="creative-nav-label-text min-w-0"><strong className="block truncate text-sm font-bold text-slate-900">GG Workspace</strong><span className="creative-sidebar-caption block truncate text-[11px] font-medium">Creative Hub</span></div></div>
+            <div className="creative-nav-label-text min-w-0"><strong className="block truncate text-sm font-bold text-slate-900 dark:text-white">GG Workspace</strong><span className="creative-sidebar-caption block truncate text-[11px] font-medium">Creative Hub</span></div></div>
           <button type="button" className={button + ' creative-menu-toggle inline-flex shrink-0 items-center gap-1.5 lg:hidden'} aria-expanded={menuOpen} aria-controls="creative-navigation"
             onClick={() => setMenuOpen(!menuOpen)}><Menu size={16} /> {menuOpen ? 'Ciutkan' : 'Menu'}</button>
           <button type="button" className="creative-sidebar-toggle hidden shrink-0 lg:grid" aria-expanded={!sidebarCompact} aria-controls="creative-navigation"
@@ -515,6 +529,15 @@ export default function CreativeWorkspace({ userId, userName, canEdit, canRemove
             </div>
           </div>
           <div className="creative-toolbar-actions flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setGlobalAiOpen(prev => !prev)}
+              className={`${globalAiOpen ? primary : button} inline-flex items-center gap-1.5 !py-1.5 !px-3 !text-xs`}
+              title="Buka AI Gemini, Log Telegram & Antrean Render"
+            >
+              <Sparkles size={13} />
+              <span>AI &amp; Telegram</span>
+            </button>
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
@@ -826,6 +849,19 @@ export default function CreativeWorkspace({ userId, userName, canEdit, canRemove
           </div>
         </form>
       </EditorDialog>}
+      {globalAiOpen && (
+        <Suspense fallback={sectionLoading}>
+          <CreativeAiAssistant
+            unit={unit}
+            canEdit={canEdit}
+            initialTab={section === 'accounts' ? 'performance' : section === 'work' ? 'render' : 'history'}
+            onIdeaSaved={() => {
+              void client.invalidateQueries({ queryKey: ['creative', userId, 'ideas'] });
+            }}
+            onClose={() => setGlobalAiOpen(false)}
+          />
+        </Suspense>
+      )}
       {section === 'team' && <CreativeTeamPerformance members={members} stats={performance.data} userId={userId}
         loading={teamQuery.isPending || performance.isPending} failed={teamQuery.isError || performance.isError}
         onSelect={id => { chooseFocus('all',true); changeFilter({ assignee:id }); openSection('work'); }} />}
@@ -854,6 +890,16 @@ export default function CreativeWorkspace({ userId, userName, canEdit, canRemove
             </button>
             <button className={button} aria-pressed={taskView === 'board'} onClick={() => { setTaskView('board'); setPage(0); }}>Kanban</button>
             <button className={button} aria-pressed={taskView === 'list'} onClick={() => { setTaskView('list'); setPage(0); }}>Daftar</button>
+            {taskView === 'board' && (
+              <button
+                type="button"
+                className={button}
+                aria-pressed={showClosedLanes}
+                onClick={() => setShowClosedLanes(prev => !prev)}
+              >
+                {showClosedLanes ? 'Sembunyikan Selesai' : '+ Selesai & Batal'}
+              </button>
+            )}
             <button className={button} aria-pressed={filters.assignee === userId} onClick={() => changeFilter({ assignee: filters.assignee === userId ? '' : userId })}>{filters.assignee === userId ? 'Semua PIC' : 'Tugas saya'}</button>
             <button className={button} aria-expanded={showFilters} aria-controls="creative-task-filters" onClick={() => setShowFilters(!showFilters)}>{showFilters ? 'Tutup filter' : 'Filter'}{filters.platform || filters.workstream || filters.status || (filters.assignee && filters.assignee !== userId) ? ' · aktif' : ''}</button>
           </div>

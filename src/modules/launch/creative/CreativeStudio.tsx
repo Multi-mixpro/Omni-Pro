@@ -47,7 +47,7 @@ export function CreativeStudio({ userId, unit, campaign, canEdit, onOpen, onEdit
   return (
     <div className="space-y-4">
       {/* Sub-navigation tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-100 bg-white p-3 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-100 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-[#111622]/95">
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -101,15 +101,15 @@ export function CreativeStudio({ userId, unit, campaign, canEdit, onOpen, onEdit
 
       {/* Tab 1: Active Tasks with brief & copy versions */}
       {activeTab === 'tasks' && (
-        <section className="space-y-3 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm" aria-label="Studio brief dan copy">
+        <section className="space-y-3 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#111622]/95" aria-label="Studio brief dan copy">
           <div>
-            <h2 className="text-lg font-bold">Brief dan naskah produksi</h2>
-            <p className="text-sm text-slate-600">Lengkapi brief, tulis naskah, lalu buka riwayat versi dan keputusan dari tugas yang sama.</p>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Brief dan naskah produksi</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-400">Lengkapi brief, tulis naskah, lalu buka riwayat versi dan keputusan dari tugas yang sama.</p>
           </div>
-          {query.isPending && <p role="status" className="text-sm text-slate-600">Memuat tugas kreatif…</p>}
-          {query.isError && <p role="alert" className="text-sm text-red-700">{errorText(query.error)}</p>}
-          {query.isSuccess && !query.data.length && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Belum ada tugas produksi konten di lingkup ini.</p>}
-          <ul className="divide-y divide-slate-100">
+          {query.isPending && <p role="status" className="text-sm text-slate-600 dark:text-slate-400">Memuat tugas kreatif…</p>}
+          {query.isError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{errorText(query.error)}</p>}
+          {query.isSuccess && !query.data.length && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600 dark:bg-white/[0.04] dark:text-slate-400">Belum ada tugas produksi konten di lingkup ini.</p>}
+          <ul className="divide-y divide-slate-100 dark:divide-white/[0.06]">
             {query.data?.slice(0, PAGE_SIZE).map(row => {
               const objective = row.creative_brief?.objective;
               const tpl = row.copy_template_id ? templatesQuery.data?.find(t => t.id === row.copy_template_id) : undefined;
@@ -165,18 +165,23 @@ export function CreativeStudio({ userId, unit, campaign, canEdit, onOpen, onEdit
 
       {/* Tab 2: Bank Copywriting & Skrip Reusable (List Tabel) */}
       {activeTab === 'templates' && (
-        <section className="space-y-4 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm" aria-label="Bank copywriting dan skrip reusable">
+        <section className="space-y-4 rounded-2xl border border-teal-100 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#111622]/95" aria-label="Bank copywriting dan skrip reusable">
           <div>
-            <h2 className="text-lg font-bold">List Tabel Copywriting, Hook &amp; Skrip Naskah</h2>
-            <p className="text-sm text-slate-600">
-              Daftar naskah ini tersinkronisasi penuh dengan <strong>Bank Ide</strong> dan <strong>Form Tugas Baru</strong>.
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">List Tabel Copywriting, Hook &amp; Skrip Naskah</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Daftar naskah ini tersinkronisasi penuh dengan <strong>Bank Ide</strong>, <strong>AI Gemini</strong>, dan <strong>Form Tugas Baru</strong>.
             </p>
           </div>
 
-          {templatesQuery.isPending && <p role="status" className="text-sm text-slate-600">Memuat koleksi bank copy…</p>}
-          {templatesQuery.isError && <p role="alert" className="text-sm text-red-700">{errorText(templatesQuery.error)}</p>}
+          {templatesQuery.isPending && <p role="status" className="text-sm text-slate-600 dark:text-slate-400">Memuat koleksi bank copy…</p>}
+          {templatesQuery.isError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{errorText(templatesQuery.error)}</p>}
+          {templatesQuery.isSuccess && !templatesQuery.data.length && (
+            <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600 dark:bg-white/[0.04] dark:text-slate-400">
+              Belum ada naskah di Bank Copywriting. Buat manual lewat tombol <strong>Tambah ke Bank Copy</strong> atau generate otomatis lewat <strong>AI &amp; Telegram</strong> di header.
+            </p>
+          )}
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
+          {!!templatesQuery.data?.length && <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
             <table className="creative-table w-full text-sm">
               <thead>
                 <tr>
@@ -194,13 +199,13 @@ export function CreativeStudio({ userId, unit, campaign, canEdit, onOpen, onEdit
                       <button
                         type="button"
                         onClick={() => setViewingTemplate(tpl)}
-                        className="text-left font-bold text-slate-900 hover:text-teal-800 hover:underline"
+                        className="text-left font-bold text-slate-900 hover:text-teal-800 hover:underline dark:text-slate-100 dark:hover:text-teal-300"
                       >
                         {tpl.title}
                       </button>
                       {tpl.description ? (
-                        <div className="mt-1.5 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2 py-1.5 text-xs text-amber-950">
-                          <span className="font-bold text-amber-900 block">Penjelasan / Arahan Brief:</span>
+                        <div className="mt-1.5 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2 py-1.5 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                          <span className="font-bold text-amber-900 dark:text-amber-300 block">Penjelasan / Arahan Brief:</span>
                           <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap leading-snug">{tpl.description}</p>
                         </div>
                       ) : (
@@ -209,10 +214,10 @@ export function CreativeStudio({ userId, unit, campaign, canEdit, onOpen, onEdit
                     </td>
                     <td>
                       <div className="flex flex-col items-start gap-1">
-                        <span className="rounded-full bg-teal-50 border border-teal-200 px-2.5 py-0.5 text-xs font-bold text-teal-800">
+                        <span className="rounded-full bg-teal-50 border border-teal-200 px-2.5 py-0.5 text-xs font-bold text-teal-800 dark:border-teal-500/30 dark:bg-teal-500/20 dark:text-teal-200">
                           {copyFormats[tpl.format] ?? tpl.format}
                         </span>
-                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">
                           {outputTypes[tpl.output_type] ?? tpl.output_type}
                         </span>
                       </div>
@@ -283,7 +288,7 @@ export function CreativeStudio({ userId, unit, campaign, canEdit, onOpen, onEdit
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}
         </section>
       )}
 

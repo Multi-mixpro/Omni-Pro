@@ -46,11 +46,13 @@ export function CreativeTaskDetail({ taskId, userId, canEdit, onClose, onChanged
   const task = useQuery({ queryKey: [...prefix,'task-detail',taskId], queryFn: ({ signal }) => getTask(taskId,signal) });
   const post = useQuery({ queryKey: [...prefix,'publications','task',taskId], queryFn: ({ signal }) => publications('task_id',taskId,0,signal) });
   const history = useQuery({ queryKey: [...prefix,'task-events','task',taskId], queryFn: ({ signal }) => taskEvents('task',taskId,signal) });
+  const row = task.data;
   const templatesQuery = useQuery({
     queryKey: ['creative-copy-library', 'all'],
     queryFn: ({ signal }) => copyTemplates(signal, 'all'),
+    enabled: Boolean(row?.copy_template_id),
+    staleTime: 30_000,
   });
-  const row = task.data;
   const attachedTemplate = row?.copy_template_id
     ? (templatesQuery.data?.find(t => t.id === row.copy_template_id) ??
        templatesQuery.data?.find(t =>

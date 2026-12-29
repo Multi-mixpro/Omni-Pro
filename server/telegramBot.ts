@@ -2,6 +2,7 @@
  * Lightweight, zero-dependency Telegram Bot API client for MIX-PRO Creative Hub.
  * Server-only: uses TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_CHAT_IDS, and TELEGRAM_WEBHOOK_SECRET.
  */
+import { timingSafeEqual } from 'node:crypto';
 
 export interface TelegramUser {
   id: number;
@@ -42,6 +43,13 @@ export interface InlineKeyboardButton {
   url?: string;
 }
 
+export function safeSecretEqual(actual: string, expected: string): boolean {
+  const a = Buffer.from(actual, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length === 0 || a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 export function getAllowedChatIds(raw = process.env.TELEGRAM_ALLOWED_CHAT_IDS ?? ''): Set<string> {
   return new Set(
     raw
@@ -63,8 +71,8 @@ export function verifyWebhookSecret(
 ): boolean {
   const cleanExpected = expected.trim();
   if (!cleanExpected) return false;
-  const actual = Array.isArray(headerValue) ? headerValue[0] : headerValue;
-  return Boolean(actual && actual.trim() === cleanExpected);
+  const actual = (Array.isArray(headerValue) ? headerValue[0] : headerValue)?.trim() ?? '';
+  return safeSecretEqual(actual, cleanExpected);
 }
 
 export function escapeHtml(input: string): string {
@@ -96,6 +104,7 @@ async function callTelegramApi(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000),
   });
   const body = (await response.json().catch(() => ({}))) as { ok?: boolean; description?: string; result?: unknown };
   if (!response.ok || body.ok === false) {
@@ -123,6 +132,22 @@ export async function sendTelegramMessage(
     payload.reply_markup = { inline_keyboard: options.inlineKeyboard };
   }
   return callTelegramApi('sendMessage', payload, options?.token);
+}
+
+export async function clearTelegramInlineKeyboard(
+  chatId: number | string,
+  messageId: number,
+  token?: string,
+) {
+  try {
+    await callTelegramApi(
+      'editMessageReplyMarkup',
+      { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } },
+      token,
+    );
+  } catch {
+    // Non-fatal if message is already edited or too old.
+  }
 }
 
 export async function answerTelegramCallback(

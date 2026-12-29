@@ -10,6 +10,7 @@ export const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-
 export interface IdeaScoreInput {
   url?: string;
   title: string;
+  author?: string;
   notes?: string;
   targetBrand?: string;
   channelNiche?: string;
@@ -33,6 +34,7 @@ export interface IdeaScoreResult {
 export interface VideoScriptInput {
   topicOrTitle: string;
   sourceUrl?: string;
+  sourceAuthor?: string;
   mode: 'bakso_ujo_stealth' | 'alur_film' | 'edukasi_3d' | 'motivasi_story';
   twistAngle?: string;
   voiceGender?: 'male' | 'female';
@@ -64,17 +66,32 @@ export interface PerformancePayload {
     blocked: number;
     overdue: number;
   };
+  ideasBacklog: {
+    total: number;
+    prioritized: number;
+  };
+  renderJobs: {
+    queued: number;
+    rendering: number;
+    completed: number;
+    failed: number;
+  };
   accounts: Array<{
     handle: string;
     platform: string;
     unitName: string;
-    niche?: string;
-    stage?: string;
-    followers?: number | null;
-    views?: number | null;
-    reach?: number | null;
-    linkClicks?: number | null;
-    publicationsCount: number;
+    nichePillar: string;
+    voicePersona: string;
+    dailyPostQuota: number;
+    accountStage: string;
+    monetizationGoal: string;
+    followers: number | null;
+    followerDelta: number | null;
+    views: number | null;
+    reach: number | null;
+    linkClicks: number | null;
+    publicationsTotal: number;
+    publicationsLast7d: number;
   }>;
   activations: Array<{
     name: string;
@@ -163,6 +180,7 @@ export async function scoreReferenceIdea(input: IdeaScoreInput): Promise<IdeaSco
 
   const prompt = [
     `Judul / Topik: ${input.title}`,
+    input.author ? `Creator / Channel Asal: ${input.author}` : '',
     input.url ? `URL Referensi: ${input.url}` : '',
     input.targetBrand ? `Brand Target: ${input.targetBrand}` : 'Brand Target: Bakso Ujo Bogor / Multi-Channel Network',
     input.channelNiche ? `Niche Akun: ${input.channelNiche}` : '',
@@ -230,6 +248,7 @@ export async function generateVideoScript(input: VideoScriptInput): Promise<Vide
   const prompt = [
     `Mode Konten: ${input.mode}`,
     `Topik / Judul: ${input.topicOrTitle}`,
+    input.sourceAuthor ? `Channel Sumber: ${input.sourceAuthor}` : '',
     input.sourceUrl ? `URL Sumber: ${input.sourceUrl}` : '',
     input.twistAngle ? `Sudut Twist / Ending yang Diminta: ${input.twistAngle}` : '',
   ].filter(Boolean).join('\n');
@@ -268,7 +287,7 @@ export async function analyzeChannelPerformance(
 ): Promise<PerformanceAnalysisResult> {
   const systemInstruction = [
     'Kamu adalah Chief Growth & Operations Analyst untuk ERP Creative Hub (MIX-PRO).',
-    'Analisa data produksi konten, status tugas, performa multi-akun IG/TikTok/YouTube, dan aktivasi iklan secara objektif dan berbasis angka nyata dari data input.',
+    'Analisa data produksi konten, antrean render video, backlog ide prioritas, performa multi-akun IG/TikTok/YouTube (bandingkan publicationsLast7d terhadap dailyPostQuota × 7, accountStage, nichePillar, monetizationGoal, dan followerDelta), serta aktivasi iklan secara objektif dan berbasis angka nyata dari data input.',
     'Jangan pernah mengarang angka yang tidak ada di input; jika metrik kosong/null, tandai bahwa pencatatan snapshot belum lengkap.',
     'Berikan rekomendasi eksekutif yang singkat, tegas, dan langsung bisa dieksekusi tim hari ini dalam Bahasa Indonesia.',
   ].join('\n');
