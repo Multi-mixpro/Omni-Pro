@@ -2,6 +2,16 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "crons": [
+    {
+      "path": "/api/cron-digest?mode=morning",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/cron-digest?mode=weekly",
+      "schedule": "30 1 * * 1"
+    }
+  ],
   "rewrites": [
     {
       "source": "/(.*)",

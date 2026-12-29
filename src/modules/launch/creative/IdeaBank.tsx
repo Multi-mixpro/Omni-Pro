@@ -7,6 +7,7 @@ import { button, CopyTemplateForm, errorText, field, IdeaForm, Options, primary 
 import { IdeaDetail } from './IdeaDetail';
 import { IdeaGallery, IdeaStatusChip } from './IdeaGallery';
 import { IdeaQuickAdd } from './IdeaQuickAdd';
+import { CreativeAiAssistant } from './CreativeAiAssistant';
 import { LinkThumb } from './LinkThumb';
 import { groupIdeas, ideaGroupings, sourceLabel, type IdeaGrouping } from './references';
 import {
@@ -89,6 +90,7 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
   const [referencePlatformFilter, setReferencePlatformFilter] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [showAiPanel, setShowAiPanel] = useState(false);
 
   const query = useInfiniteQuery({
     queryKey: ['creative', userId, 'ideas', unit, priority, queue],
@@ -302,6 +304,14 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={`${showAiPanel ? primary : button} inline-flex items-center gap-1.5`}
+            onClick={() => setShowAiPanel(prev => !prev)}
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{showAiPanel ? 'Tutup AI Gemini' : 'AI Gemini (Skor & Script)'}</span>
+          </button>
           {canEdit && hasDemoIdeas && (
             <button
               type="button"
@@ -361,6 +371,18 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
           )}
         </div>
       </div>
+
+      {showAiPanel && (
+        <CreativeAiAssistant
+          unit={unit}
+          canEdit={canEdit}
+          initialTab={activeTab === 'scripts' ? 'script' : 'score'}
+          onIdeaSaved={() => {
+            void client.invalidateQueries({ queryKey: ['creative', userId, 'ideas'] });
+          }}
+          onClose={() => setShowAiPanel(false)}
+        />
+      )}
 
       {notice && <p role="status" className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-sm font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">{notice}</p>}
 

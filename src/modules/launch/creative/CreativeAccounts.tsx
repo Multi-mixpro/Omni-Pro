@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWorkspaceUnits, type WorkspaceUnit } from '../data/businessWorkspace';
 import { button, Editor, errorText, field, Label, Options, People, primary } from './CreativeForms';
 import { channelActivations, channelPlatforms, channelStatus, metrics } from './channelRepository';
-import { accounts, accountSnapshots, publications, publicationSnapshots, savePublicationSnapshot, saveAccount, saveSnapshot, type SocialAccount, type Snapshot, type Publication } from './commandRepository';
+import { accounts, accountSnapshots, accountStages, monetizationGoals, publications, publicationSnapshots, savePublicationSnapshot, saveAccount, saveSnapshot, type SocialAccount, type Snapshot, type Publication } from './commandRepository';
+import { CreativeAiAssistant } from './CreativeAiAssistant';
 import { PAGE_SIZE, safeOutputUrl, type TeamMember } from './repository';
 import { AccountIdentity } from './AccountIdentity';
 
@@ -151,6 +152,7 @@ export function CreativeAccounts({ userId, unit, today, canEdit, members, onActi
   const [platform, setPlatform] = useState('');
   const [activeOnly, setActiveOnly] = useState(false);
   const [search, setSearch] = useState('');
+  const [showAi, setShowAi] = useState(false);
   const historyAnchor = useRef<HTMLDivElement>(null);
   const query = useQuery({ queryKey: ['creative', userId, 'accounts', unit, page, platform, activeOnly, search],
     queryFn: ({ signal }) => accounts(unit, page, signal, activeOnly, platform, search) });
@@ -161,9 +163,15 @@ export function CreativeAccounts({ userId, unit, today, canEdit, members, onActi
   return <div className="space-y-3">
     <section className={panel + ' space-y-3'} aria-label="Akun dan performa">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h2 className="text-lg font-bold">Akun &amp; Performa</h2><p className="text-sm text-slate-600">Pilih akun untuk melihat riwayat pengikut, views, klik, dan bukti tayang.</p></div>
-        {canEdit && unit !== 'unassigned' && <button className={primary} onClick={() => setEditor('new')}>Tambah akun</button>}
+        <div><h2 className="text-lg font-bold">Akun &amp; Performa</h2><p className="text-sm text-slate-600">Kelola jaringan multi-akun (niche, suara VO, kuota harian, stage) dan pantau performa.</p></div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={showAi ? primary : button} onClick={() => setShowAi(prev => !prev)}>
+            {showAi ? 'Tutup AI Gemini' : 'Analisa AI Gemini'}
+          </button>
+          {canEdit && unit !== 'unassigned' && <button className={primary} onClick={() => setEditor('new')}>Tambah akun</button>}
+        </div>
       </div>
+      {showAi && <CreativeAiAssistant unit={unit} canEdit={canEdit} initialTab="performance" onClose={() => setShowAi(false)} />}
       <div className="grid gap-2 rounded-xl bg-slate-50/80 p-3 dark:bg-white/[0.04] sm:grid-cols-[1fr_1fr_auto] sm:items-end">
         <Label title="Cari akun"><input className={field} type="search" value={search} maxLength={100} placeholder="Nama atau handle"
           onChange={event => { setSearch(event.target.value); setPage(0); setSelected(null); }} /></Label>
@@ -178,15 +186,28 @@ export function CreativeAccounts({ userId, unit, today, canEdit, members, onActi
         onSave={data => {
           const input = value(data, 'url'), url = safeOutputUrl(input);
           if (input && !url) throw new Error('Gunakan URL profil HTTP atau HTTPS yang valid.');
+          const quotaRaw = Number(value(data, 'daily_post_quota') || '1');
+          const quota = Number.isFinite(quotaRaw) ? Math.min(Math.max(Math.round(quotaRaw), 0), 20) : 1;
           return saveAccount({ business_unit_id: row?.business_unit_id ?? value(data,'unit'),
             handle: value(data,'handle'), platform: (row?.platform ?? value(data,'platform')) as SocialAccount['platform'],
-            profile_url: url, owner_id: value(data,'person') || null, is_active: data.has('active') }, row);
+            profile_url: url, owner_id: value(data,'person') || null, is_active: data.has('active'),
+            niche_pillar: value(data, 'niche_pillar'),
+            voice_persona: value(data, 'voice_persona'),
+            daily_post_quota: quota,
+            account_stage: (value(data, 'account_stage') || 'warmup') as SocialAccount['account_stage'],
+            monetization_goal: (value(data, 'monetization_goal') || 'brand_traffic') as SocialAccount['monetization_goal'],
+          }, row);
         }}>
         {!row && <Label title="Unit bisnis"><select name="unit" className={field} defaultValue={unit !== 'all' ? unit : ''} required>
           <option value="">Pilih unit</option>{units.data?.filter(item => item.is_active).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Label>}
         {!row && <Label title="Platform"><select name="platform" className={field}><Options values={channelPlatforms} /></select></Label>}
         <Label title="Handle / nama akun"><input name="handle" className={field} maxLength={100} required defaultValue={row?.handle} /></Label>
         <Label title="Tautan profil"><input name="url" className={field} type="url" maxLength={1024} defaultValue={row?.profile_url} /></Label>
+        <Label title="Niche / Pilar Konten"><input name="niche_pillar" className={field} maxLength={80} defaultValue={row?.niche_pillar ?? ''} placeholder="Contoh: Bakso Ujo Stealth / Alur Film / Edukasi 3D" /></Label>
+        <Label title="Persona Suara VO (Eleven v4)"><input name="voice_persona" className={field} maxLength={60} defaultValue={row?.voice_persona ?? ''} placeholder="Contoh: Daniel / Chris / Alice / Bella" /></Label>
+        <Label title="Kuota Posting / Hari"><input name="daily_post_quota" className={field} type="number" min={0} max={20} defaultValue={row?.daily_post_quota ?? 1} /></Label>
+        <Label title="Fase Akun"><select name="account_stage" className={field} defaultValue={row?.account_stage ?? 'warmup'}><Options values={accountStages} /></select></Label>
+        <Label title="Target Monetisasi"><select name="monetization_goal" className={field} defaultValue={row?.monetization_goal ?? 'brand_traffic'}><Options values={monetizationGoals} /></select></Label>
         <Label title="PIC akun"><People members={members} current={row?.owner_id} /></Label>
         <label className="flex items-center gap-2 text-sm"><input name="active" type="checkbox" defaultChecked={row?.is_active ?? true} /> Akun aktif</label>
       </Editor>}
@@ -195,6 +216,12 @@ export function CreativeAccounts({ userId, unit, today, canEdit, members, onActi
       {query.isSuccess && !query.data.length && <p className="text-sm text-slate-600">{search || platform || activeOnly ? 'Tidak ada akun yang cocok dengan filter.' : 'Belum ada akun pada unit ini.'}</p>}
       <ul className="grid gap-2 sm:grid-cols-2">{query.data?.slice(0,PAGE_SIZE).map(item => <li className="space-y-2 rounded-xl border border-slate-200/80 p-3 dark:border-white/[0.08] dark:bg-white/[0.02]" key={item.id}>
         <AccountIdentity account={item} unit={units.data?.find(row => row.id === item.business_unit_id)} />
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          {item.niche_pillar && <span className="rounded-full bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200">{item.niche_pillar}</span>}
+          {item.voice_persona && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700 dark:bg-white/10 dark:text-slate-200">VO: {item.voice_persona}</span>}
+          <span className="rounded-full bg-teal-50 px-2 py-0.5 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200">{item.daily_post_quota ?? 1}/hari · {accountStages[item.account_stage] ?? item.account_stage}</span>
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">{monetizationGoals[item.monetization_goal] ?? item.monetization_goal}</span>
+        </div>
         <p className="text-sm text-slate-600 dark:text-slate-400">PIC: {members.find(member => member.id === item.owner_id)?.full_name ?? 'Belum ditetapkan'}</p>
         <div className="flex flex-wrap gap-2"><button className={selected === item.id ? primary : button} aria-expanded={selected === item.id} onClick={() => setSelected(selected === item.id ? null : item.id)}>{selected === item.id ? 'Tutup riwayat' : 'Lihat performa'}</button>
           {canEdit && <button className={button} onClick={() => setEditor(item)}>Edit</button>}

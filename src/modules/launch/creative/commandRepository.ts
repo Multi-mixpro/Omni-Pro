@@ -2,9 +2,26 @@ import { supabase } from '@/integrations/supabase/client';
 import { isDemoText, PAGE_SIZE, safeOutputUrl, type Task } from './repository';
 import { channelPlatforms } from './channelRepository';
 
+export const accountStages = {
+  warmup: 'Warm-up (Akun Baru)',
+  growth: 'Growth (Bertumbuh)',
+  monetized: 'Monetized',
+  paused: 'Dijeda',
+} as const;
+
+export const monetizationGoals = {
+  brand_traffic: 'Traffic Brand (Utama)',
+  adsense: 'AdSense / Bonus Views',
+  affiliate: 'Affiliate / Keranjang',
+  endorse: 'Endorse / Sponsor',
+  other: 'Lainnya',
+} as const;
+
 export type SocialAccount = {
   id: string; business_unit_id: string; platform: keyof typeof channelPlatforms; handle: string;
   profile_url: string; owner_id: string | null; is_active: boolean; updated_at: string;
+  niche_pillar: string; voice_persona: string; daily_post_quota: number;
+  account_stage: keyof typeof accountStages; monetization_goal: keyof typeof monetizationGoals;
 };
 export type Snapshot = {
   period_start: string; period_end: string; source: 'platform' | 'csv';
@@ -12,7 +29,7 @@ export type Snapshot = {
 };
 export type Publication = { id: string; published_url: string; published_at: string; account: Pick<SocialAccount, 'handle' | 'platform'> | null };
 export type TaskEvent = { id: string; kind: 'status' | 'publication' | 'nudge'; detail: string; created_at: string; task_id: string; task?: { title: string } | null };
-const accountFields = 'id,business_unit_id,platform,handle,profile_url,owner_id,is_active,updated_at';
+const accountFields = 'id,business_unit_id,platform,handle,profile_url,owner_id,is_active,updated_at,niche_pillar,voice_persona,daily_post_quota,account_stage,monetization_goal';
 
 export async function accounts(unit: string, page: number, signal: AbortSignal, activeOnly = false, platform?: string | string[], search = '') {
   let query = supabase.from('creative_accounts').select(accountFields);
