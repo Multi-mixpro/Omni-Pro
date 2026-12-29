@@ -22,7 +22,7 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
   };
 
   const handleCopyShareLink = () => {
-    const shareUrl = `${window.location.origin}/techpack/${article.code}`;
+    const shareUrl = `${window.location.origin}/launch/app/projects/${encodeURIComponent(article.id)}?view=detail`;
     navigator.clipboard.writeText(shareUrl);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2500);
@@ -229,10 +229,96 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
           </table>
         </div>
 
-        {/* 3. Size Chart Table */}
+        {/* 3. Spesifikasi Pola, Model & Konstruksi Garment */}
+        <div className="space-y-3">
+          <h3 className="font-extrabold text-sm text-slate-900 uppercase border-b border-slate-200 pb-1">
+            3. Spesifikasi Pola, Model &amp; Konstruksi Garment
+          </h3>
+          {article.patternSpecification ? (
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div>
+                  <span className="text-slate-500 block">Versi &amp; Drafter</span>
+                  <strong className="text-slate-900">
+                    v{article.patternSpecification.version} · {article.patternSpecification.patternMaker || '—'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500 block">Siluet / Fit Model</span>
+                  <strong className="text-slate-900">{article.patternSpecification.silhouette || '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500 block">Efisiensi Marker</span>
+                  <strong className="font-mono text-[#087E79]">{article.patternSpecification.markerEfficiency}%</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500 block">Konsumsi / Pcs</span>
+                  <strong className="font-mono text-[#087E79]">
+                    {article.patternSpecification.estimatedConsumption} {article.patternSpecification.unit}
+                  </strong>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {article.patternSpecification.collarDetail && (
+                  <div className="p-3 rounded-xl border border-slate-200">
+                    <span className="text-[11px] font-bold text-slate-500 block">Detail Kerah &amp; Rib</span>
+                    <p className="text-slate-800 mt-0.5">{article.patternSpecification.collarDetail}</p>
+                  </div>
+                )}
+                {article.patternSpecification.sleeveDetail && (
+                  <div className="p-3 rounded-xl border border-slate-200">
+                    <span className="text-[11px] font-bold text-slate-500 block">Detail Lengan, Manset &amp; Hem</span>
+                    <p className="text-slate-800 mt-0.5">{article.patternSpecification.sleeveDetail}</p>
+                  </div>
+                )}
+                {article.patternSpecification.stitchingSpec && (
+                  <div className="p-3 rounded-xl border border-slate-200">
+                    <span className="text-[11px] font-bold text-slate-500 block">Konstruksi Jahitan</span>
+                    <p className="text-slate-800 mt-0.5">{article.patternSpecification.stitchingSpec}</p>
+                  </div>
+                )}
+                {article.patternSpecification.embellishmentSpec && (
+                  <div className="p-3 rounded-xl border border-slate-200">
+                    <span className="text-[11px] font-bold text-slate-500 block">Saku, Aksesori, Sablon / Bordir</span>
+                    <p className="text-slate-800 mt-0.5">{article.patternSpecification.embellishmentSpec}</p>
+                  </div>
+                )}
+                {article.patternSpecification.gradingRule && (
+                  <div className="p-3 rounded-xl border border-slate-200 sm:col-span-2">
+                    <span className="text-[11px] font-bold text-slate-500 block">Aturan Grading Ukuran</span>
+                    <p className="text-slate-800 mt-0.5">{article.patternSpecification.gradingRule}</p>
+                  </div>
+                )}
+              </div>
+              {article.patternSpecification.notes && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[11px] font-bold text-slate-500 block">Catatan Cutting &amp; Pola</span>
+                  <p className="text-slate-800 mt-0.5 whitespace-pre-wrap">{article.patternSpecification.notes}</p>
+                </div>
+              )}
+              {article.patternSpecification.patternFileUrl && /^https?:\/\//i.test(article.patternSpecification.patternFileUrl) && (
+                <p className="text-xs">
+                  <span className="font-bold text-slate-600">File Master Pola (Google Drive): </span>
+                  <a
+                    href={article.patternSpecification.patternFileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-indigo-700 underline break-all"
+                  >
+                    {article.patternSpecification.patternFileUrl}
+                  </a>
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500 italic">Spesifikasi pola &amp; model belum diisi untuk artikel ini.</p>
+          )}
+        </div>
+
+        {/* 4. Size Chart Table */}
         <div className="space-y-2">
           <h3 className="font-extrabold text-xs sm:text-sm text-slate-900 uppercase border-b-2 border-slate-900 pb-1">
-            3. Size Chart & Spesifikasi Ukuran (cm)
+            4. Size Chart & Spesifikasi Ukuran (cm)
           </h3>
 
           {(article.sizeChart || []).length > 0 ? (
@@ -269,10 +355,10 @@ export const ArticleDetailView: React.FC<ArticleDetailViewProps> = ({ article })
           )}
         </div>
 
-        {/* 4. HPP & Price Summary */}
+        {/* 5. HPP & Price Summary */}
         <div className="space-y-3 pt-4 border-t border-slate-200">
           <h3 className="font-extrabold text-sm text-slate-900 uppercase border-b border-slate-200 pb-1">
-            4. Ringkasan HPP & Struktur Harga Jual
+            5. Ringkasan HPP & Struktur Harga Jual
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">

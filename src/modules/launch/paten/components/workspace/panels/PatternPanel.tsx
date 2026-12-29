@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import { ExternalLink, FileText, Gauge, Layers, Link2, Loader2, Ruler, Save, Scissors, Sparkles } from 'lucide-react';
 import { draftProductSpecWithAi } from '@/modules/launch/creative/aiRepository';
+import { MIXPRO_DRIVE_FOLDERS } from '@/modules/launch/shared/driveArchive';
 import { Article } from '../../../types';
 
 interface PatternPanelProps {
@@ -288,10 +289,20 @@ export const PatternPanel: React.FC<PatternPanelProps> = ({ article, onUpdateArt
 
         {/* Link File Pola Google Drive */}
         <div className="space-y-1">
-          <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
-            <Link2 className="h-3.5 w-3.5 text-indigo-600" />
-            Link File Master Pola / Tech Pack di Google Drive (DXF / AI / CDR / PDF)
-          </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+              <Link2 className="h-3.5 w-3.5 text-indigo-600" />
+              Link File Master Pola / Tech Pack di Google Drive (DXF / AI / CDR / PDF)
+            </span>
+            <a
+              href={MIXPRO_DRIVE_FOLDERS.patenTechPacks}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:underline"
+            >
+              Buka Folder Pola Drive (5 TB) <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
           <div className="flex items-center gap-2">
             <input
               type="url"

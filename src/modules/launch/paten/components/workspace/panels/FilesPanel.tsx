@@ -17,6 +17,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { Article, ArticleFile } from '../../../types';
+import { MIXPRO_DRIVE_FOLDERS } from '@/modules/launch/shared/driveArchive';
 import {
   deleteArticleMedia,
   uploadArticleMedia,
@@ -138,6 +139,15 @@ export const FilesPanel: React.FC<FilesPanelProps> = ({
           <span className="font-bold text-slate-900">File Tech Pack, Pola &amp; Dokumen</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={MIXPRO_DRIVE_FOLDERS.patenTechPacks}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold hover:bg-slate-100 transition-colors"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Folder Drive 5 TB</span>
+          </a>
           <button
             type="button"
             onClick={() => setShowDriveForm((prev) => !prev)}

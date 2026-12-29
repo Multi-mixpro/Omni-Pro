@@ -171,6 +171,7 @@ body:has(.creative-shell) .workspace-theme-control {
 
 /* ---- Flat-Bordered Surface & Cards ---- */
 .ch-card,
+.sa-surface,
 .creative-metric-card,
 .creative-access-card {
   min-width: 0;
@@ -178,6 +179,28 @@ body:has(.creative-shell) .workspace-theme-control {
   border: 1px solid var(--ch-border);
   border-radius: 0.875rem;
 }
+
+.creative-color-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 0.55rem;
+  color: #3730a3;
+  background: #eef2ff;
+}
+.creative-color-icon[data-color='pink']   { color: #be185d; background: #fce7f3; }
+.creative-color-icon[data-color='red']    { color: #be123c; background: #ffe4e6; }
+.creative-color-icon[data-color='green']  { color: #047857; background: #d1fae5; }
+.creative-color-icon[data-color='mint']   { color: #0f766e; background: #ccfbf1; }
+.creative-color-icon[data-color='orange'] { color: #b45309; background: #fef3c7; }
+[data-theme='dark'] .creative-color-icon                  { color: #a5b4fc; background: rgba(99, 102, 241, 0.16); }
+[data-theme='dark'] .creative-color-icon[data-color='pink']   { color: #f9a8d4; background: rgba(236, 72, 153, 0.16); }
+[data-theme='dark'] .creative-color-icon[data-color='red']    { color: #fda4af; background: rgba(244, 63, 94, 0.16); }
+[data-theme='dark'] .creative-color-icon[data-color='green']  { color: #6ee7b7; background: rgba(16, 185, 129, 0.16); }
+[data-theme='dark'] .creative-color-icon[data-color='mint']   { color: #5eead4; background: rgba(20, 184, 166, 0.16); }
+[data-theme='dark'] .creative-color-icon[data-color='orange'] { color: #fcd34d; background: rgba(245, 158, 11, 0.16); }
 
 .creative-metric-card {
   display: grid;

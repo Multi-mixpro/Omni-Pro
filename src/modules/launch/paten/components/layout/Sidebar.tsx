@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Settings,
+  Sparkles,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -131,9 +132,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
     >
       {/* Menu List */}
       <nav className="flex-1 py-3 px-2 space-y-1 overflow-y-auto">
-        {canSwitchWorkspace && <Link to="/launch/app" title="Pilih ruang kerja" className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50">
-          <ChevronLeft className="h-4 w-4 shrink-0" />{!isCollapsed && 'Pilih ruang kerja'}
-        </Link>}
+        {canSwitchWorkspace && (
+          <div className="space-y-1 pb-1">
+            <Link to="/launch/app" title="Pilih ruang kerja" className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+              <ChevronLeft className="h-4 w-4 shrink-0" />{!isCollapsed && 'Pilih ruang kerja'}
+            </Link>
+            <Link to="/launch/app/creative" title="Creative Hub (Konten & AI)" className="flex items-center gap-2 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100">
+              <Sparkles className="h-4 w-4 shrink-0" />{!isCollapsed && 'Creative Hub & AI'}
+            </Link>
+          </div>
+        )}
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = currentTab === item.id;
