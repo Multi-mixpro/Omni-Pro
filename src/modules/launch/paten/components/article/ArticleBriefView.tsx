@@ -26,6 +26,7 @@ import { Article } from '../../types';
 import { formatIDR } from '../../utils/calculations';
 import { ProductImage } from '../shared/ProductImage';
 import { LinkThumb } from '../../../creative/LinkThumb';
+import { AllSideBriefSection } from '../shared/AllSideBriefSection';
 
 interface ArticleBriefViewProps {
   article: Article;
@@ -194,6 +195,9 @@ export const ArticleBriefView: React.FC<ArticleBriefViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Brief Teknis Semua Sisi (6 Angle Produksi) */}
+      <AllSideBriefSection article={article} onUpdateArticle={onUpdateArticle} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main Content Column */}

@@ -116,18 +116,25 @@ export const LaunchPanel: React.FC<LaunchPanelProps> = ({ article, onUpdateArtic
     setStatusMessage('');
     try {
       const p = article.patternSpecification;
-      const patternSummary = p
-        ? [
-            p.silhouette && `Siluet/Fit: ${p.silhouette}`,
-            p.collarDetail && `Kerah: ${p.collarDetail}`,
-            p.sleeveDetail && `Lengan/Hem: ${p.sleeveDetail}`,
-            p.stitchingSpec && `Jahitan: ${p.stitchingSpec}`,
-            p.embellishmentSpec && `Aksesori/Sablon: ${p.embellishmentSpec}`,
-            p.notes && `Catatan Pola: ${p.notes}`,
-          ]
-            .filter(Boolean)
-            .join('\n')
-        : '';
+      const embList = (article.embroiderySpecs || [])
+        .map((e) => `${e.name || e.code} (${e.technique}, ${e.placement}, ${e.widthCm}×${e.heightCm}cm)`)
+        .join('; ');
+      const sidesSummary = (article.sideBriefs || [])
+        .filter((s) => s.summary?.trim() || s.embellishmentCallouts?.trim())
+        .map((s) => `${s.label}: ${s.summary || s.embellishmentCallouts}`)
+        .join(' | ');
+      const patternSummary = [
+        p?.silhouette && `Siluet/Fit: ${p.silhouette}`,
+        p?.collarDetail && `Kerah: ${p.collarDetail}`,
+        p?.sleeveDetail && `Lengan/Hem: ${p.sleeveDetail}`,
+        p?.stitchingSpec && `Jahitan: ${p.stitchingSpec}`,
+        p?.pieces?.length ? `Komponen Pola: ${p.pieces.length} panel (${p.pieces.map((x) => x.partName).filter(Boolean).join(', ')})` : '',
+        embList ? `Detail Bordir/Sablon: ${embList}` : (p?.embellishmentSpec ? `Aksesori/Sablon: ${p.embellishmentSpec}` : ''),
+        sidesSummary ? `Brief Semua Sisi: ${sidesSummary}` : '',
+        p?.notes && `Catatan Pola: ${p.notes}`,
+      ]
+        .filter(Boolean)
+        .join('\n');
 
       const res = await syncArticleToCreativeWithAi({
         article_code: article.code,

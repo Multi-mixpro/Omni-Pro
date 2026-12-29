@@ -25,6 +25,7 @@ import { ConfirmDeleteButton } from '../../shared/ConfirmDeleteButton';
 import { LinkThumb } from '../../../../creative/LinkThumb';
 import { extractLinks, sourceLabel } from '../../../../creative/references';
 import { formatIDR } from '../../../utils/calculations';
+import { AllSideBriefSection } from '../../shared/AllSideBriefSection';
 
 interface BriefPanelProps {
   article: Article;
@@ -279,6 +280,9 @@ export const BriefPanel: React.FC<BriefPanelProps> = ({ article, onUpdateArticle
           className="w-full p-2 rounded-lg border border-slate-200 bg-white text-slate-900 focus:border-[#087E79] focus:outline-none"
         />
       </div>
+
+      {/* Brief Teknis Semua Sisi (6 Angle) */}
+      <AllSideBriefSection article={article} onUpdateArticle={onUpdateArticle} compact />
 
       {/* Papan referensi: thumbnail tautan, tambah & hapus langsung di sini. */}
       <div className="space-y-2.5 bg-gradient-to-br from-violet-50 to-violet-100/50 p-3.5 rounded-2xl border border-violet-200">

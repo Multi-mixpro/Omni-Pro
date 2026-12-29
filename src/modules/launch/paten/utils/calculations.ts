@@ -68,14 +68,22 @@ export function calculateMatrixTotals(matrix: MatrixCell[] = []) {
 }
 
 export function calculateArticleCompleteness(article: Article): number {
+  const filledSides = (article.sideBriefs || []).filter(
+    (s) => Boolean(s.summary?.trim() || s.constructionCallouts?.trim() || s.imageUrl),
+  ).length;
+  const hasPatternDetail = Boolean(
+    article.patternSpecification?.patternMaker
+      || article.patternSpecification?.silhouette
+      || (article.patternSpecification?.pieces?.length ?? 0) > 0,
+  );
   const checks = [
     Boolean(article.name && article.category && article.briefIntent),
     Boolean(article.targetUserDescription && article.acceptanceCriteria),
-    Boolean(article.references?.length || article.galleryImages?.length),
+    Boolean(article.references?.length || article.galleryImages?.length || filledSides >= 2),
     Boolean(article.materials?.length),
     Boolean(article.colorways?.length),
     Boolean(article.sizeSet?.length && article.sizeChart?.length),
-    Boolean(article.patternSpecification?.patternMaker),
+    hasPatternDetail,
     Boolean(article.sampleIterations?.length),
     calculateHPP(article) > 0,
     Boolean(article.scenarios?.some((scenario) => scenario.totalQty > 0)),

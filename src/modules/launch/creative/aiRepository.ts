@@ -236,10 +236,56 @@ export interface AiProductSpecDraft {
   stitching_spec: string;
   embellishment_spec: string;
   grading_rule: string;
+  seam_allowance_default_cm?: number;
+  shrinkage_tolerance?: string;
   estimated_consumption: number;
   consumption_unit: 'meter' | 'yard';
   marker_efficiency: number;
   cutting_notes: string;
+  pattern_pieces?: Array<{
+    part_code: string;
+    part_name: string;
+    material_layer:
+      | 'Main Fabric'
+      | 'Lining / Furing'
+      | 'Rib / Knit'
+      | 'Interlining / Kain Keras'
+      | 'Contrast / Kombinasi';
+    cut_qty: number;
+    grainline: 'Lurus (Straight)' | 'Bias (45°)' | 'Melintang (Cross)' | 'Lipat (On Fold)';
+    seam_allowance_cm: number;
+    notes: string;
+  }>;
+  embroidery_specs?: Array<{
+    code: string;
+    name: string;
+    technique:
+      | 'Bordir Komputer Flat'
+      | 'Bordir 3D Timbul'
+      | 'Bordir Chainstitch'
+      | 'Bordir Appliqué / Towel'
+      | 'Sablon Plastisol'
+      | 'Sablon Rubber / Waterbased'
+      | 'Sablon High-Density / Puff'
+      | 'Sablon DTF / Heat Transfer'
+      | 'Woven / Rubber / Leather Patch'
+      | 'Lainnya';
+    placement: string;
+    position_anchor: string;
+    width_cm: number;
+    height_cm: number;
+    stitch_or_mesh: string;
+    thread_or_ink_spec: string;
+    backing_spec: string;
+    estimated_cost_idr: number;
+    production_notes: string;
+  }>;
+  side_briefs?: Array<{
+    side_key: 'front' | 'back' | 'left_side' | 'right_side' | 'inside' | 'detail_packaging';
+    summary: string;
+    construction_callouts: string;
+    embellishment_callouts: string;
+  }>;
   copywriting: string;
   selling_points: string[];
   content_angles: Array<{

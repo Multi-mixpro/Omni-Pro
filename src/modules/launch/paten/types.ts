@@ -264,6 +264,70 @@ export interface CostComponent {
   isCustom: boolean;
 }
 
+export interface PatternPiece {
+  id: string;
+  partCode: string;
+  partName: string;
+  materialLayer:
+    | 'Main Fabric'
+    | 'Lining / Furing'
+    | 'Rib / Knit'
+    | 'Interlining / Kain Keras'
+    | 'Contrast / Kombinasi';
+  cutQty: number;
+  grainline: 'Lurus (Straight)' | 'Bias (45°)' | 'Melintang (Cross)' | 'Lipat (On Fold)';
+  seamAllowanceCm: number;
+  notes?: string;
+}
+
+export type EmbroideryTechnique =
+  | 'Bordir Komputer Flat'
+  | 'Bordir 3D Timbul'
+  | 'Bordir Chainstitch'
+  | 'Bordir Appliqué / Towel'
+  | 'Sablon Plastisol'
+  | 'Sablon Rubber / Waterbased'
+  | 'Sablon High-Density / Puff'
+  | 'Sablon DTF / Heat Transfer'
+  | 'Woven / Rubber / Leather Patch'
+  | 'Lainnya';
+
+export interface EmbroideryArtworkSpec {
+  id: string;
+  code: string;
+  name: string;
+  technique: EmbroideryTechnique;
+  placement: string;
+  positionAnchor: string;
+  widthCm: number;
+  heightCm: number;
+  stitchOrMesh: string;
+  threadOrInkSpec: string;
+  backingSpec?: string;
+  estimatedCostIdr?: number;
+  artworkPreviewUrl?: string;
+  masterFileUrl?: string;
+  productionNotes?: string;
+}
+
+export type SideBriefKey =
+  | 'front'
+  | 'back'
+  | 'left_side'
+  | 'right_side'
+  | 'inside'
+  | 'detail_packaging';
+
+export interface SideBriefItem {
+  sideKey: SideBriefKey;
+  label: string;
+  imageUrl?: string;
+  summary: string;
+  constructionCallouts: string;
+  embellishmentCallouts: string;
+  isVerified?: boolean;
+}
+
 export interface PatternSpecification {
   version: string;
   patternMaker: string;
@@ -277,7 +341,10 @@ export interface PatternSpecification {
   stitchingSpec?: string;
   embellishmentSpec?: string;
   gradingRule?: string;
+  seamAllowanceDefaultCm?: number;
+  shrinkageTolerance?: string;
   patternFileUrl?: string;
+  pieces?: PatternPiece[];
   updatedAt: string;
 }
 
@@ -460,6 +527,7 @@ export interface Article {
   targetUserDescription: string;
   acceptanceCriteria: string;
   references: ReferenceItem[];
+  sideBriefs?: SideBriefItem[];
   targetPriceMSRP: number;
   targetHPP: number;
 
@@ -470,6 +538,7 @@ export interface Article {
   baseSize: string; // e.g. 'M'
   sizeChart: SizeChartRow[];
   patternSpecification?: PatternSpecification;
+  embroiderySpecs?: EmbroideryArtworkSpec[];
   sampleIterations: SampleIteration[];
 
   // Costing

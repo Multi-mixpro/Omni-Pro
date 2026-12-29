@@ -135,8 +135,12 @@ function getPanelState(key: string, article: Article): PanelState {
     case 'brief': {
       const filled = [article.briefIntent, article.targetUserDescription, article.acceptanceCriteria]
         .filter((t) => t && t.trim()).length;
-      if (filled >= 2) return { label: 'Lengkap', tone: 'complete' };
-      if (filled >= 1) return { label: 'Sebagian', tone: 'partial' };
+      const sidesFilled = (article.sideBriefs || []).filter(
+        (s) => Boolean(s.summary?.trim() || s.constructionCallouts?.trim() || s.imageUrl),
+      ).length;
+      if (filled >= 2 && sidesFilled >= 2) return { label: `Lengkap · ${sidesFilled}/6 sisi`, tone: 'complete' };
+      if (filled >= 2) return { label: 'Brief lengkap', tone: 'complete' };
+      if (filled >= 1 || sidesFilled > 0) return { label: sidesFilled > 0 ? `${sidesFilled}/6 sisi` : 'Sebagian', tone: 'partial' };
       return { label: 'Perlu diisi', tone: 'empty' };
     }
     case 'colors':
@@ -160,10 +164,20 @@ function getPanelState(key: string, article: Article): PanelState {
         ? { label: `${withSup} tersumber`, tone: 'complete' }
         : { label: 'Perlu diisi', tone: 'empty' };
     }
-    case 'pattern':
+    case 'pattern': {
+      const pieceCount = article.patternSpecification?.pieces?.length ?? 0;
+      const embCount = article.embroiderySpecs?.length ?? 0;
+      if (pieceCount > 0 || embCount > 0) {
+        const parts = [
+          pieceCount > 0 && `${pieceCount} panel`,
+          embCount > 0 && `${embCount} bordir`,
+        ].filter(Boolean);
+        return { label: parts.join(' · '), tone: 'complete' };
+      }
       return article.patternSpecification
         ? { label: 'Terisi', tone: 'complete' }
         : { label: 'Perlu diisi', tone: 'empty' };
+    }
     case 'sampling':
       return count(article.sampleIterations?.length) > 0
         ? { label: `${article.sampleIterations.length} iterasi`, tone: 'complete' }
@@ -230,8 +244,8 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
     {
       key: 'brief',
       phaseId: 'phase-1',
-      title: '1. Brief & Arah Produk',
-      subtitle: 'Arah produk, target pengguna, kriteria kelulusan & referensi',
+      title: '1. Brief Produk & Semua Sisi',
+      subtitle: 'Arah produk, brief teknis 6 sisi (depan–dalam), kriteria & referensi',
       icon: Target,
       component: <BriefPanel article={article} onUpdateArticle={onUpdateArticle} />,
     },
@@ -284,8 +298,8 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
     {
       key: 'pattern',
       phaseId: 'phase-2',
-      title: '6. Pola & Efisiensi Marker',
-      subtitle: 'Versi pola, drafter, efisiensi marker & konsumsi kain',
+      title: '6. Pola Pakaian, Potongan & Bordir',
+      subtitle: 'Detail pola pakaian, daftar panel potong, marker & pola bordir/sablon',
       icon: Layers,
       component: <PatternPanel article={article} onUpdateArticle={onUpdateArticle} />,
     },
