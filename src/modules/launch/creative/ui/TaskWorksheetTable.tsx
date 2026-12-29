@@ -38,19 +38,8 @@ export interface TaskWorksheetTableProps {
   onQuickStatus: (task: Task, nextStatus: Exclude<Task['status'], 'blocked'>) => void;
 }
 
-function getAllowedQuickStatuses(task: ListedTask, userId?: string): Array<Exclude<Task['status'], 'blocked'>> {
-  const waitingForReviewer = Boolean(task.status === 'review' && task.reviewer_id && userId && task.reviewer_id !== userId);
-  const awaitingApproval = Boolean(task.approver_id && !task.approved_at);
-  const publishable = task.platform !== 'internal' && task.workstream !== 'operations' && !task.source_activation_id;
-  const isRoutine = Boolean(task.routine_mode && task.routine_mode !== 'once');
-
-  return QUICK_STATUSES.filter((st) => {
-    if (st === task.status) return true;
-    if (waitingForReviewer && (st === 'ready' || st === 'done')) return false;
-    if (awaitingApproval && st === 'done') return false;
-    if (publishable && !isRoutine && (task.additional_platforms?.length ?? 0) > 0 && st === 'done') return false;
-    return true;
-  });
+function getAllowedQuickStatuses(_task: ListedTask, _userId?: string): Array<Exclude<Task['status'], 'blocked'>> {
+  return QUICK_STATUSES;
 }
 
 export function TaskWorksheetTable({

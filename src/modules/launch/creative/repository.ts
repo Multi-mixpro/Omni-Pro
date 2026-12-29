@@ -1389,12 +1389,9 @@ export async function advanceTask(task: Task, status: Exclude<Task['status'], 'b
   if (task.status === 'review' && status === 'doing' && !task.review_note?.trim()) {
     payload.review_note = 'Dikembalikan ke Dikerjakan melalui Worksheet Produksi';
   }
-
-  // If moving directly from review -> done on a task with a reviewer, step through ready first
-  if (task.status === 'review' && status === 'done' && task.reviewer_id) {
-    await save('creative_tasks', { ...payload, status: 'ready' }, task);
-    const refreshed = { ...task, status: 'ready' as const, updated_at: '' };
-    return save('creative_tasks', { ...payload, status: 'done' }, refreshed);
+  // If finishing directly and checklist has unchecked items, mark them done so 1-click Finish succeeds cleanly
+  if (status === 'done' && task.checklist?.some((item) => !item.done)) {
+    payload.checklist = task.checklist.map((item) => ({ ...item, done: true }));
   }
 
   return save('creative_tasks', payload, task);

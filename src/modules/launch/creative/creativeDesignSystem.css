@@ -147,7 +147,6 @@ body:has(.paten-shell) .workspace-theme-control {
 }
 
 .ch-subtabs {
-  display: flex;
   align-items: center;
   gap: 0.25rem;
   overflow-x: auto;
