@@ -1607,10 +1607,11 @@ export default function CreativeWorkspace({
                         <button
                           type="button"
                           onClick={() => setThemeManagerOpen(true)}
-                          className={`${button} hidden !h-8 !px-2.5 !text-xs lg:inline-flex`}
+                          className={`${button} !h-8 !px-2.5 !text-xs`}
                           title="Tambah / Edit Tema & Gaya Video"
                         >
-                          <Tag size={12} /> Tema
+                          <Tag size={12} />
+                          <span className="hidden sm:inline">Tema</span>
                         </button>
                       )}
 

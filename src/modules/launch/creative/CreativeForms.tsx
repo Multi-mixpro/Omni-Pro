@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { unitSectors, useWorkspaceUnits } from '../data/businessWorkspace';
-import { useContentThemes } from './contentThemeRepository';
+import { ContentThemePicker } from './ContentThemePicker';
 import {
   CopyRichTextContent,
   CopyRichTextEditor,
@@ -167,8 +167,6 @@ export function TaskForm({ task, sourceIdea, initialPreset, campaignId, campaign
   const [viewingScript, setViewingScript] = useState<CopyTemplate | null>(null);
   const templates = useQuery({ queryKey: ['creative-copy-library', defaultUnit ?? 'all'], queryFn: ({ signal }) => copyTemplates(signal, defaultUnit ?? 'all') });
   const ideaLibrary = useQuery({ queryKey: ['creative-idea-bank-picker', defaultUnit ?? 'all'], queryFn: ({ signal }) => ideas(0, false, '', signal, defaultUnit ?? 'all') });
-  const themesQuery = useContentThemes(task?.business_unit_id ?? sourceIdea?.business_unit_id ?? defaultUnit ?? 'all');
-  const contentThemes = themesQuery.data ?? [];
   const selectedTemplate = templates.data?.find(t => t.id === selectedTemplateId);
   const selectedIdea = ideaLibrary.data?.find(item => item.id === selectedIdeaId) ?? (sourceIdea?.id === selectedIdeaId ? sourceIdea : undefined);
 
@@ -634,17 +632,12 @@ export function TaskForm({ task, sourceIdea, initialPreset, campaignId, campaign
           </select>
         </Label>
       </div>
-      <Label title="Tema / Gaya Video (bisa beda per konten)">
-        <select name="contentTheme" className={field} value={contentTheme} onChange={e => setContentTheme(e.target.value)}>
-          <option value="">Tanpa tema khusus</option>
-          {contentTheme && !contentThemes.some(t => t.name === contentTheme) && (
-            <option value={contentTheme}>{contentTheme}</option>
-          )}
-          {contentThemes.map(t => (
-            <option key={t.id} value={t.name}>{t.name}</option>
-          ))}
-        </select>
-      </Label>
+      <ContentThemePicker
+        value={contentTheme}
+        onChange={setContentTheme}
+        unit={task?.business_unit_id ?? sourceIdea?.business_unit_id ?? defaultUnit ?? 'all'}
+        label="Tema / Gaya Video (bisa beda per konten)"
+      />
       <Label title="Format"><input name="format" className={field} maxLength={80} placeholder="Contoh: Reels 30 detik / Thread edukasi" value={formatText} onChange={e => setFormatText(e.target.value)} /></Label>
 
       <div className="space-y-2">
@@ -695,8 +688,6 @@ export function IdeaForm({ idea, defaultUnit, initialTemplate, onCancel, onSaved
     queryKey: ['creative-copy-library', defaultUnit ?? 'all'],
     queryFn: ({ signal }) => copyTemplates(signal, defaultUnit ?? 'all'),
   });
-  const themesQuery = useContentThemes(idea?.business_unit_id ?? defaultUnit ?? 'all');
-  const contentThemes = themesQuery.data ?? [];
   const selectedScript = templates.data?.find(tpl => tpl.id === attachedScriptId);
 
   function togglePlatform(platform: Idea['platform'], checked: boolean) {
@@ -748,17 +739,12 @@ export function IdeaForm({ idea, defaultUnit, initialTemplate, onCancel, onSaved
       </div>
     </fieldset>
     <Label title="Antrean ide"><select name="queue" className={field} defaultValue={idea?.queue_state ?? (initialTemplate ? 'ready' : 'candidate')}><Options values={ideaQueues} /></select></Label>
-    <Label title="Tema / Gaya Video (kategori konten)">
-      <select name="contentTheme" className={field} value={contentTheme} onChange={event => setContentTheme(event.target.value)}>
-        <option value="">Tanpa tema khusus</option>
-        {contentTheme && !contentThemes.some(t => t.name === contentTheme) && (
-          <option value={contentTheme}>{contentTheme}</option>
-        )}
-        {contentThemes.map(t => (
-          <option key={t.id} value={t.name}>{t.name}</option>
-        ))}
-      </select>
-    </Label>
+    <ContentThemePicker
+      value={contentTheme}
+      onChange={setContentTheme}
+      unit={idea?.business_unit_id ?? defaultUnit ?? 'all'}
+      label="Tema / Gaya Video (kategori konten)"
+    />
     <div className="space-y-2.5 sm:col-span-2 rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3.5 text-sm dark:border-indigo-500/20 dark:bg-indigo-500/5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor="idea-copy-template" className="font-bold text-slate-800 dark:text-slate-100">
