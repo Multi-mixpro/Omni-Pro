@@ -183,6 +183,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(403).json({ error: 'Hanya operator/admin yang dapat mengirim laporan ke Telegram.' });
       }
       const kind = String(req.body?.kind ?? 'digest').trim();
+      if (kind === 'alarm_escalation') {
+        const rawAlarms = Array.isArray(req.body?.alarms) ? req.body.alarms.slice(0, 10) : [];
+        if (rawAlarms.length === 0) {
+          return res.status(400).json({ error: 'Pilih minimal 1 alarm untuk dieskalasi ke Telegram.' });
+        }
+        const criticalLines: string[] = [];
+        const warningLines: string[] = [];
+        const reviewTaskIds: Array<{ id: string; title: string }> = [];
+        for (const item of rawAlarms as Array<{
+          severity?: string;
+          badgeLabel?: string;
+          title?: string;
+          body?: string;
+          workspace?: string;
+          taskId?: string;
+        }>) {
+          const line = `• <b>[${escapeHtml(String(item.badgeLabel ?? 'Alarm'))}]</b> ${escapeHtml(String(item.title ?? ''))}${item.body ? `\n   <i>${escapeHtml(String(item.body).slice(0, 140))}</i>` : ''}`;
+          if (item.severity === 'critical') criticalLines.push(line);
+          else warningLines.push(line);
+          if (item.taskId && /review|approval/i.test(String(item.badgeLabel ?? ''))) {
+            reviewTaskIds.push({ id: String(item.taskId), title: String(item.title ?? 'Tugas') });
+          }
+        }
+        const noteText = String(req.body?.note ?? '').trim();
+        const sections = [
+          `🚨 <b>Eskalasi Alarm MIX-PRO</b> (${rawAlarms.length} item)`,
+          noteText ? `📝 <i>${escapeHtml(noteText.slice(0, 200))}</i>` : '',
+          criticalLines.length ? `\n🔴 <b>KRITIS (${criticalLines.length}):</b>\n${criticalLines.join('\n')}` : '',
+          warningLines.length ? `\n🟠 <b>PERHATIAN (${warningLines.length}):</b>\n${warningLines.join('\n')}` : '',
+        ].filter(Boolean);
+        const delivery = await broadcastToAllowedChats(sections.join('\n'), {
+          inlineKeyboard: reviewTaskIds.slice(0, 3).map((item) => [
+            { text: `✅ ACC: ${item.title.slice(0, 20)}`, callback_data: `approve_task:${item.id}` },
+            { text: '🔁 Revisi', callback_data: `revise_task:${item.id}` },
+          ]),
+        });
+        await logAiReportSafe(caller.admin, {
+          business_unit_id: req.body?.business_unit_id ? String(req.body.business_unit_id) : null,
+          report_kind: 'digest',
+          source_channel: 'web',
+          summary: `Eskalasi Alarm ke Telegram (${rawAlarms.length} item)`,
+          payload: { count: rawAlarms.length, critical: criticalLines.length, warning: warningLines.length },
+        });
+        return res.status(200).json({ ok: true, delivery });
+      }
       if (kind === 'performance' && req.body?.analysis) {
         const analysis = req.body.analysis as PerformanceAnalysisResult;
         const lines = [

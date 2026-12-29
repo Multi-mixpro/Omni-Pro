@@ -65,37 +65,33 @@
   }
 
   .paten-navbar {
-    top: 10px;
-    right: 12px;
-    left: 12px;
-    height: 60px;
-    border: 1px solid #e2e8f0;
-    border-radius: 16px;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 52px;
+    border-bottom: 1px solid #e2e8f0;
     background: #ffffff;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
   }
 
   .paten-sidebar {
-    top: 80px;
-    bottom: 16px;
-    left: 12px;
-    border: 1px solid #e2e8f0;
-    border-radius: 16px;
+    top: 52px;
+    bottom: 0;
+    left: 0;
+    border-right: 1px solid #e2e8f0;
     background: #ffffff;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     overflow: hidden;
   }
 
   .paten-main {
-    padding-top: 80px;
+    padding-top: 52px;
   }
 
   .paten-sticky-header {
-    top: 80px;
+    top: 52px;
   }
 
   .paten-floating-toast {
-    top: 90px;
+    top: 62px;
   }
 
   .paten-primary-action {
@@ -109,14 +105,12 @@
   }
 
   .paten-bottom-nav {
-    right: 12px;
-    bottom: 10px;
-    left: 12px;
-    min-height: 60px;
-    border: 1px solid #e2e8f0;
-    border-radius: 16px;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    min-height: 58px;
+    border-top: 1px solid #e2e8f0;
     background: #ffffff;
-    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.1);
   }
 
   .paten-bottom-nav > button {
@@ -138,7 +132,7 @@
   }
 
   .paten-shell main [class*='rounded-2xl'] {
-    border-radius: 22px;
+    border-radius: 14px;
   }
 
   .paten-shell main input:not([type='checkbox']):not([type='radio']):not([type='range']),
@@ -199,23 +193,22 @@
       top: 0;
       right: 0;
       left: 0;
-      height: 60px;
+      height: 52px;
       border-width: 0 0 1px;
-      border-radius: 0 0 22px 22px;
+      border-radius: 0;
     }
 
     .paten-main {
-      padding-top: 68px;
-      /* Clear the floating bottom nav: 10px offset + 64px height + safe area + breathing room */
-      padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+      padding-top: 52px;
+      padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
     }
 
     .paten-sticky-header {
-      top: 60px;
+      top: 52px;
     }
 
     .paten-floating-toast {
-      top: 70px;
+      top: 60px;
     }
 
     .paten-shell main {

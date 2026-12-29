@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { directThumbnail, extractLinks, groupIdeas, sourceLabel } from './references';
 
 const labels = { platform: (p: string) => p.toUpperCase(), unit: (id: string | null) => id ?? 'Umum' };
-const idea = (over: Partial<{ platform: string; queue_state: string; reference_urls: string[]; task: unknown }>) => ({
-  platform: 'internal', queue_state: 'candidate', reference_urls: [] as string[], business_unit_id: null, task: null, ...over,
+const idea = (over: Partial<{ platform: string; queue_state: string; content_theme: string; reference_urls: string[]; task: unknown }>) => ({
+  platform: 'internal', queue_state: 'candidate', content_theme: '', reference_urls: [] as string[], business_unit_id: null, task: null, ...over,
 });
 
 describe('tautan referensi', () => {
@@ -45,6 +45,17 @@ describe('pengelompokan ide', () => {
     expect(groupIdeas(rows, 'platform', labels).map(g => g.label)).toEqual(['INTERNAL', 'TIKTOK']);
     expect(groupIdeas(rows, 'source', labels).map(g => [g.label, g.items.length]))
       .toEqual([['Tanpa referensi', 3], ['TikTok', 1]]);
+  });
+
+  it('mengelompokkan menurut tema / gaya video', () => {
+    const themed = [
+      idea({ content_theme: 'Hook Prank Stealth' }),
+      idea({ content_theme: 'Hook Prank Stealth' }),
+      idea({ content_theme: 'Review Makanan' }),
+      idea({ content_theme: '' }),
+    ];
+    expect(groupIdeas(themed, 'theme', labels).map(g => [g.label, g.items.length]))
+      .toEqual([['Hook Prank Stealth', 2], ['Review Makanan', 1], ['Tanpa tema', 1]]);
   });
 
   it('daftar kosong tidak menghasilkan kelompok', () => {

@@ -1,5 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
-import { mondayWeek, type Focus } from './schedule';
+import { getIdeaLocalTheme, setIdeaLocalTheme } from './contentThemeRepository';
+import { jakartaToday, mondayWeek, type Focus } from './schedule';
 
 export const platforms = {
   instagram: 'Instagram', threads: 'Threads', x: 'X', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook',
@@ -276,12 +277,14 @@ export const briefFields = {
 type CreativeBrief = Partial<Record<keyof typeof briefFields, string>> & {
   _copy_template_id?: string;
   _output_type?: keyof typeof outputTypes;
+  _content_theme?: string;
   _routine_mode?: keyof typeof taskRoutineModes;
   _routine_category?: keyof typeof taskRoutineCategories;
   _routine_trigger?: string;
   _routine_target?: string;
   _routine_runs?: string;
   _routine_last_note?: string;
+  _routine_last_date?: string;
 };
 export type Campaign = Row & {
   business_unit_id?: string | null;
@@ -304,12 +307,14 @@ export type Task = Row & {
   business_unit_id?: string | null;
   copy_template_id?: string | null;
   output_type?: keyof typeof outputTypes;
+  content_theme?: string;
   routine_mode?: keyof typeof taskRoutineModes;
   routine_category?: keyof typeof taskRoutineCategories;
   routine_trigger?: string;
   routine_target?: string;
   routine_runs?: number;
   routine_last_note?: string;
+  routine_last_date?: string;
   workstream?: keyof typeof workstreams;
   campaign_id: string | null; title: string; brief: string; assignee_id: string | null;
   platform: keyof typeof platforms; format: string; status: keyof typeof taskStatuses;
@@ -326,6 +331,7 @@ export type ListedTask = Task & {
 export type Idea = Row & {
   additional_platforms?: Task['platform'][];
   business_unit_id?: string | null;
+  content_theme?: string;
   title: string; brief: string; platform: Task['platform']; reference_urls: string[]; prioritized: boolean;
   queue_state: keyof typeof ideaQueues;
 };
@@ -343,16 +349,19 @@ function hydrateTask<T extends Task>(row: T): T {
   const outType = cb._output_type && cb._output_type in outputTypes ? cb._output_type : row.output_type;
   const tplId = cb._copy_template_id || row.copy_template_id || null;
   const runs = cb._routine_runs !== undefined ? Number(cb._routine_runs) || 0 : row.routine_runs ?? 0;
+  const theme = (row.content_theme ?? '').trim() || (cb._content_theme ?? '').trim();
   return {
     ...row,
     copy_template_id: tplId,
     output_type: outType,
+    content_theme: theme,
     routine_mode: mode,
     routine_category: cat,
     routine_trigger: cb._routine_trigger ?? row.routine_trigger ?? '',
     routine_target: cb._routine_target ?? row.routine_target ?? '',
     routine_runs: runs,
     routine_last_note: cb._routine_last_note ?? row.routine_last_note ?? '',
+    routine_last_date: cb._routine_last_date ?? row.routine_last_date ?? '',
   };
 }
 
@@ -685,6 +694,9 @@ export async function saveCopyTemplate(template: Omit<CopyTemplate, 'id' | 'upda
         saveLocalCopyLibrary(nextList);
         return String(data.id);
       }
+      if (error && !/42P01|PGRST205|does not exist|schema cache/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) {
+        throw error;
+      }
     } else {
       const { data, error } = await supabase
         .from('creative_copy_library')
@@ -698,9 +710,15 @@ export async function saveCopyTemplate(template: Omit<CopyTemplate, 'id' | 'upda
         saveLocalCopyLibrary([created, ...filtered]);
         return newId;
       }
+      if (error && !/42P01|PGRST205|does not exist|schema cache/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) {
+        throw error;
+      }
     }
   } catch (err) {
-    console.warn('[saveCopyTemplate table error, trying fallback]', err);
+    if (err && typeof err === 'object' && 'code' in err && !/42P01|PGRST205/.test(String((err as { code?: string }).code ?? ''))) {
+      throw err;
+    }
+    console.warn('[saveCopyTemplate table missing, trying fallback]', err);
   }
 
   // 2. Fallback bridge via creative_ideas if creative_copy_library table does not exist
@@ -753,24 +771,28 @@ export async function saveCopyTemplate(template: Omit<CopyTemplate, 'id' | 'upda
 export async function deleteCopyTemplate(id: string): Promise<void> {
   const list = getLocalCopyLibrary();
   const target = list.find(item => item.id === id);
-  const updated = list.map(item => item.id === id ? { ...item, is_archived: true } : item);
-  saveLocalCopyLibrary(updated);
-
   const isUuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id);
   if (isUuid) {
-    try {
-      const { error } = await supabase.from('creative_copy_library').delete().eq('id', id);
-      if (error) {
-        await supabase.from('creative_copy_library').update({ is_archived: true }).eq('id', id);
+    const { error } = await supabase.from('creative_copy_library').delete().eq('id', id);
+    if (error) {
+      const missingTable = /42P01|PGRST205|does not exist|schema cache/i.test(`${error.code ?? ''} ${error.message ?? ''}`);
+      if (!missingTable) {
+        const archiveRes = await supabase.from('creative_copy_library').update({ is_archived: true }).eq('id', id);
+        if (archiveRes.error) throw archiveRes.error;
+      } else {
+        const ideaDel = await supabase.from('creative_ideas').delete().eq('id', id);
+        if (ideaDel.error && target) {
+          const ideaArch = await supabase
+            .from('creative_ideas')
+            .update(packCopyTemplateForIdeaRow({ ...target, is_archived: true }))
+            .eq('id', id);
+          if (ideaArch.error) throw ideaArch.error;
+        }
       }
-    } catch { /* ignore */ }
-    try {
-      const { error } = await supabase.from('creative_ideas').delete().eq('id', id);
-      if (error && target) {
-        await supabase.from('creative_ideas').update(packCopyTemplateForIdeaRow({ ...target, is_archived: true })).eq('id', id);
-      }
-    } catch { /* ignore */ }
+    }
   }
+  const updated = list.map(item => item.id === id ? { ...item, is_archived: true } : item);
+  saveLocalCopyLibrary(updated);
 }
 
 const IDEA_SCRIPT_LINKS_KEY = 'mix_pro_idea_script_links_v1';
@@ -868,35 +890,17 @@ function getHiddenIdeaIds(): Set<string> {
 }
 
 export async function deleteIdea(id: string): Promise<void> {
-  try {
-    const { error } = await supabase.from('creative_ideas').delete().eq('id', id);
-    if (error) {
-      await supabase
-        .from('creative_ideas')
-        .update({
-          title: `${DELETED_IDEA_PREFIX}${id}`.slice(0, 160),
-          queue_state: 'parked',
-          prioritized: false,
-          brief: '',
-        })
-        .eq('id', id);
+  const { error } = await supabase.from('creative_ideas').delete().eq('id', id);
+  if (error) {
+    if (error.code === '23503') {
+      throw new Error('Ide ini sudah terhubung ke tugas produksi sehingga tidak dapat dihapus.');
     }
-  } catch {
-    try {
-      await supabase
-        .from('creative_ideas')
-        .update({
-          title: `${DELETED_IDEA_PREFIX}${id}`.slice(0, 160),
-          queue_state: 'parked',
-          prioritized: false,
-          brief: '',
-        })
-        .eq('id', id);
-    } catch { /* fallback to local hide */ }
+    throw error;
   }
+  setIdeaLocalTheme(id, null);
   try {
     const hidden = getHiddenIdeaIds();
-    hidden.add(id);
+    hidden.delete(id);
     localStorage.setItem(HIDDEN_IDEAS_KEY, JSON.stringify([...hidden]));
   } catch { /* ignore */ }
 }
@@ -1101,11 +1105,31 @@ export function safeOutputUrl(value: string) {
   return '';
 }
 
+export async function routineTasks(campaignId: string | null, unit: string, signal: AbortSignal) {
+  let query = supabase
+    .from('creative_tasks')
+    .select(taskColumns + ',campaign:creative_campaigns(name),source_idea:creative_ideas(title,reference_urls)')
+    .neq('status', 'cancelled');
+  if (unit !== 'all') query = unit === 'unassigned' ? query.is('business_unit_id', null) : query.eq('business_unit_id', unit);
+  if (campaignId === null) query = query.is('campaign_id', null);
+  else if (campaignId !== 'all') query = query.eq('campaign_id', campaignId);
+  const { data, error } = await query
+    .order('updated_at', { ascending: false })
+    .limit(120)
+    .abortSignal(signal);
+  if (error) throw error;
+  const rows = ((data ?? []) as unknown as ListedTask[]).map(hydrateTask);
+  return rows.filter(row => !isDemoText(row.title) && !isDemoText(row.campaign?.name));
+}
+
 export async function ideas(page: number, onlyPriority: boolean, queue: string, signal: AbortSignal, unit = 'all') {
   void syncIdeaScriptLinksFromDb(signal);
   const start = page * PAGE_SIZE;
   let query = supabase.from('creative_ideas')
-    .select('*,task:creative_tasks(id,status)');
+    .select('*,task:creative_tasks(id,status)')
+    .not('title', 'ilike', '[COPY_TPL]%')
+    .not('title', 'ilike', '[DELETED_IDEA]%')
+    .neq('title', COPY_LINKS_TITLE);
   if (unit !== 'all') query = unit === 'unassigned' ? query.is('business_unit_id', null) : query.eq('business_unit_id', unit);
   if (onlyPriority) query = query.eq('prioritized', true);
   if (queue && queue !== 'task') query = query.eq('queue_state', queue);
@@ -1115,7 +1139,11 @@ export async function ideas(page: number, onlyPriority: boolean, queue: string, 
   const hidden = getHiddenIdeaIds();
   const normalized = ((data ?? []) as unknown as (Omit<ListedIdea, 'task'> & { task: ListedIdea['task'] | NonNullable<ListedIdea['task']>[] })[])
     .filter(row => !hidden.has(row.id) && !isDemoText(row.title))
-    .map(row => ({ ...row, task: Array.isArray(row.task) ? row.task[0] ?? null : row.task }));
+    .map(row => ({
+      ...row,
+      content_theme: (row.content_theme ?? '').trim() || getIdeaLocalTheme(row.id),
+      task: Array.isArray(row.task) ? row.task[0] ?? null : row.task,
+    }));
   if (queue === 'ready') return normalized.filter(row => !row.task);
   if (queue === 'task') return normalized.filter(row => Boolean(row.task));
   return normalized;
@@ -1156,36 +1184,73 @@ async function save(table: string, values: Record<string, string | number | bool
 }
 
 export const saveCampaign = (values: Draft<Campaign>, previous?: Campaign) => save('creative_campaigns', values, previous);
+
+export async function deleteCampaign(id: string): Promise<void> {
+  const rpcRes = await supabase.rpc('delete_creative_campaign', { p_campaign: id });
+  if (!rpcRes.error) return;
+  if (rpcRes.error.code === 'PGRST202') {
+    const { error } = await supabase.from('creative_campaigns').delete().eq('id', id);
+    if (error) {
+      if (error.code === '23503') {
+        throw new Error('Kampanye masih memiliki tugas atau aktivasi iklan. Pindahkan atau arsipkan kampanye saja.');
+      }
+      throw error;
+    }
+    return;
+  }
+  throw rpcRes.error;
+}
+
 export async function saveTask(values: Draft<Task>, previous?: Task, sourceIdeaId?: string) {
   const hasExtendedMetadata =
     'copy_template_id' in values ||
     'output_type' in values ||
+    'content_theme' in values ||
     'routine_mode' in values ||
     'routine_category' in values ||
     'routine_trigger' in values ||
     'routine_target' in values ||
     'routine_runs' in values ||
-    'routine_last_note' in values;
+    'routine_last_note' in values ||
+    'routine_last_date' in values;
 
   let payload: Record<string, string | number | boolean | string[] | ChecklistItem[] | CreativeBrief | null | undefined>;
   if (hasExtendedMetadata) {
     const {
       copy_template_id,
       output_type,
+      content_theme,
       routine_mode,
       routine_category,
       routine_trigger,
       routine_target,
       routine_runs,
       routine_last_note,
+      routine_last_date,
       creative_brief,
       ...dbColumns
     } = values;
-    const mergedBrief: CreativeBrief = { ...(previous?.creative_brief ?? {}), ...(creative_brief ?? {}) };
+    const prevBrief = previous?.creative_brief ?? {};
+    const mergedBrief: CreativeBrief = { ...prevBrief };
+    if (creative_brief !== undefined) {
+      for (const k of Object.keys(briefFields) as Array<keyof typeof briefFields>) {
+        const nextVal = creative_brief[k]?.trim();
+        if (nextVal) mergedBrief[k] = nextVal;
+        else delete mergedBrief[k];
+      }
+    }
     if (copy_template_id) mergedBrief._copy_template_id = copy_template_id;
     else delete mergedBrief._copy_template_id;
-    if (output_type) mergedBrief._output_type = output_type;
-    else delete mergedBrief._output_type;
+    // Preserve previous _output_type if unchanged so reviewed tasks don't trigger creative_brief guard needlessly
+    if (output_type && (output_type !== 'video' || prevBrief._output_type !== undefined || !previous)) {
+      mergedBrief._output_type = output_type;
+    } else if (!output_type) {
+      delete mergedBrief._output_type;
+    }
+    const cleanTheme = (content_theme ?? '').trim();
+    if (cleanTheme) mergedBrief._content_theme = cleanTheme;
+    else delete mergedBrief._content_theme;
+
     if (routine_mode && routine_mode !== 'once') {
       mergedBrief._routine_mode = routine_mode;
       if (routine_category) mergedBrief._routine_category = routine_category;
@@ -1195,23 +1260,24 @@ export async function saveTask(values: Draft<Task>, previous?: Task, sourceIdeaI
       else delete mergedBrief._routine_target;
       if (routine_runs !== undefined && routine_runs > 0) mergedBrief._routine_runs = String(routine_runs);
       if (routine_last_note) mergedBrief._routine_last_note = routine_last_note;
+      if (routine_last_date) mergedBrief._routine_last_date = routine_last_date;
     } else {
       delete mergedBrief._routine_mode;
       delete mergedBrief._routine_category;
       delete mergedBrief._routine_trigger;
       delete mergedBrief._routine_target;
     }
+    const briefChanged = JSON.stringify(prevBrief) !== JSON.stringify(mergedBrief);
     payload = {
       ...dbColumns,
-      creative_brief: mergedBrief,
+      ...(cleanTheme || previous?.content_theme ? { content_theme: cleanTheme } : {}),
+      ...(!previous || briefChanged ? { creative_brief: mergedBrief } : {}),
       ...(!previous && sourceIdeaId ? { source_idea_id: sourceIdeaId } : {}),
     };
   } else {
     payload = { ...values, ...(!previous && sourceIdeaId ? { source_idea_id: sourceIdeaId } : {}) };
   }
 
-  // Unconditionally ensure metadata stored inside creative_brief is never passed
-  // as top-level columns to avoid PostgREST schema cache missing column errors.
   delete (payload as Record<string, unknown>).copy_template_id;
   delete (payload as Record<string, unknown>).output_type;
   delete (payload as Record<string, unknown>).routine_mode;
@@ -1220,6 +1286,7 @@ export async function saveTask(values: Draft<Task>, previous?: Task, sourceIdeaI
   delete (payload as Record<string, unknown>).routine_target;
   delete (payload as Record<string, unknown>).routine_runs;
   delete (payload as Record<string, unknown>).routine_last_note;
+  delete (payload as Record<string, unknown>).routine_last_date;
 
   try {
     return await save('creative_tasks', payload, previous);
@@ -1234,6 +1301,7 @@ export async function saveTask(values: Draft<Task>, previous?: Task, sourceIdeaI
 export async function recordRoutineExecution(task: Task, note: string, resetForNextOrder = true) {
   const hydrated = hydrateTask(task);
   const nextRuns = (hydrated.routine_runs ?? 0) + 1;
+  const todayIso = jakartaToday();
   const timestamp = new Intl.DateTimeFormat('id-ID', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(new Date());
   const entry = `[Eksekusi #${nextRuns} · ${timestamp}] ${note.trim() || 'Selesai dieksekusi'}`;
   const updatedCompletionNote = [entry, hydrated.completion_note?.trim() ?? ''].filter(Boolean).join('\n').slice(0, 2000);
@@ -1242,6 +1310,7 @@ export async function recordRoutineExecution(task: Task, note: string, resetForN
     _routine_mode: hydrated.routine_mode && hydrated.routine_mode !== 'once' ? hydrated.routine_mode : 'event_triggered',
     _routine_runs: String(nextRuns),
     _routine_last_note: entry,
+    _routine_last_date: todayIso,
   };
   const resetChecklist = resetForNextOrder && hydrated.checklist?.length
     ? hydrated.checklist.map(item => ({ ...item, done: false }))
@@ -1258,19 +1327,34 @@ export async function recordRoutineExecution(task: Task, note: string, resetForN
   }, task);
 }
 export async function removeTask(task: Pick<Task, 'id' | 'updated_at'>) {
-  const { error } = await supabase.rpc('remove_creative_task', {
+  let res = await supabase.rpc('remove_creative_task', {
     p_task: task.id, p_version: task.updated_at,
   });
-  if (error?.code === 'PGRST202') throw new Error('Fitur hapus belum aktif di database.');
-  if (error) throw error;
+  if (res.error?.code === '40001') {
+    const latest = await supabase.from('creative_tasks').select('updated_at').eq('id', task.id).maybeSingle();
+    if (latest.data?.updated_at) {
+      res = await supabase.rpc('remove_creative_task', {
+        p_task: task.id, p_version: latest.data.updated_at,
+      });
+    }
+  }
+  if (res.error?.code === 'PGRST202') throw new Error('Fitur hapus belum aktif di database.');
+  if (res.error) throw res.error;
 }
 export async function saveIdea(values: Draft<Idea>, previous?: Idea) {
-  const { additional_platforms, ...fields } = values;
-  const payload = additional_platforms?.length || previous?.additional_platforms?.length
-    ? { ...fields, additional_platforms: additional_platforms ?? [] }
-    : fields;
+  const { additional_platforms, content_theme, ...fields } = values;
+  const cleanTheme = (content_theme ?? '').trim();
+  const payload = {
+    ...fields,
+    ...(cleanTheme || previous?.content_theme ? { content_theme: cleanTheme } : {}),
+    ...(additional_platforms?.length || previous?.additional_platforms?.length
+      ? { additional_platforms: additional_platforms ?? [] }
+      : {}),
+  };
   try {
-    return await save('creative_ideas', payload, previous);
+    const savedId = await save('creative_ideas', payload, previous);
+    setIdeaLocalTheme(savedId, cleanTheme);
+    return savedId;
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'PGRST204'
       && 'message' in error && String(error.message).includes('additional_platforms')) {

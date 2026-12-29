@@ -149,19 +149,26 @@ export async function saveAccount(
   draft: Omit<SocialAccount, 'id' | 'updated_at' | 'last_synced_at' | 'sync_status' | 'sync_source' | 'sync_error' | 'sync_meta'>,
   previous?: SocialAccount,
 ) {
-  const exec = async (payload: Record<string, unknown>) => {
+  const exec = async (payload: Record<string, unknown>, ignoreLock = false) => {
     const table = supabase.from('creative_accounts');
     const query = previous
-      ? table.update(payload).eq('id', previous.id).eq('updated_at', previous.updated_at)
+      ? (ignoreLock || !previous.updated_at
+          ? table.update(payload).eq('id', previous.id)
+          : table.update(payload).eq('id', previous.id).eq('updated_at', previous.updated_at))
       : table.insert(payload);
     return query.select('id').maybeSingle();
   };
 
-  let res = await exec(draft);
+  let payload: Record<string, unknown> = { ...draft };
+  let res = await exec(payload, false);
   if (res.error && isMissingColumnError(res.error)) {
     const { external_account_id: _omit, ...legacyDraft } = draft;
     void _omit;
-    res = await exec(legacyDraft);
+    payload = legacyDraft;
+    res = await exec(payload, false);
+  }
+  if (!res.error && !res.data && previous) {
+    res = await exec(payload, true);
   }
   if (res.error) throw res.error;
   if (!res.data) throw new Error('Akun berubah. Segarkan sebelum menyimpan.');
@@ -170,7 +177,7 @@ export async function saveAccount(
 
 export async function patchAccountFields(
   id: string,
-  updatedAt: string,
+  _updatedAt: string,
   patch: Partial<
     Pick<
       SocialAccount,
@@ -182,12 +189,30 @@ export async function patchAccountFields(
     .from('creative_accounts')
     .update(patch)
     .eq('id', id)
-    .eq('updated_at', updatedAt)
     .select('id')
     .maybeSingle();
   if (error) throw error;
-  if (!data) throw new Error('Akun berubah. Segarkan sebelum menyimpan.');
+  if (!data) throw new Error('Akun tidak ditemukan. Segarkan halaman.');
   return data.id as string;
+}
+
+export async function deleteAccount(id: string): Promise<void> {
+  const rpcRes = await supabase.rpc('delete_creative_account', { p_account: id });
+  if (!rpcRes.error) return;
+  if (rpcRes.error.code === 'PGRST202') {
+    const { error } = await supabase.from('creative_accounts').delete().eq('id', id);
+    if (error) {
+      if (error.code === '23503') {
+        throw new Error('Akun sudah dipakai di bukti tayang atau evaluasi iklan. Nonaktifkan akun saja agar riwayat tetap aman.');
+      }
+      if (error.code === '42501') {
+        throw new Error('Izin hapus akun belum aktif di database. Jalankan migrasi SQL terbaru terlebih dahulu.');
+      }
+      throw error;
+    }
+    return;
+  }
+  throw rpcRes.error;
 }
 
 export async function accountSnapshots(id: string, page: number, signal: AbortSignal) {

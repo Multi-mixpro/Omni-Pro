@@ -20,7 +20,7 @@ import { useWorkspaceUnits } from '../../../data/businessWorkspace';
 import { UNASSIGNED_BUSINESS_UNIT } from '../../services/businessUnits';
 import { useTeamActivity, TeamMemberActivity } from '../../hooks/useTeamActivity';
 import { NotificationBell } from '../../../notifications/NotificationBell';
-import type { NotificationItem } from '../../../notifications/useWorkspaceNotifications';
+import type { AlarmPreferences, NotificationItem } from '../../../notifications/useWorkspaceNotifications';
 
 interface NavbarProps {
   activeBusinessUnit: BusinessUnit;
@@ -42,15 +42,31 @@ interface NavbarProps {
   isRefreshing: boolean;
   onRefresh: () => void;
   notificationItems?: NotificationItem[];
+  activeAlarms?: NotificationItem[];
+  snoozedAlarms?: NotificationItem[];
   notificationCounts?: {
     all: number;
     discussion: number;
     task: number;
     update: number;
   };
+  notificationSeverityCounts?: {
+    critical: number;
+    warning: number;
+    totalAlarms: number;
+  };
   isNotificationUnread?: (item: NotificationItem) => boolean;
   onMarkNotificationRead?: (id: string) => void;
   onMarkAllNotificationsRead?: () => void;
+  onSnoozeNotification?: (id: string, durationOrUntilMs: number, isAbsolute?: boolean) => void;
+  onUnsnoozeAllNotifications?: () => void;
+  onDismissNotification?: (id: string) => void;
+  alarmPrefs?: AlarmPreferences;
+  onUpdateAlarmPrefs?: (patch: Partial<AlarmPreferences>) => void;
+  browserPermission?: NotificationPermission;
+  onRequestBrowserPermission?: () => Promise<NotificationPermission>;
+  onTestAlarmSound?: () => void;
+  canEscalate?: boolean;
   onSelectNotification?: (item: NotificationItem) => void;
   onRefreshNotifications?: () => void;
 }
@@ -114,10 +130,22 @@ export const Navbar: React.FC<NavbarProps> = ({
   isRefreshing,
   onRefresh,
   notificationItems = [],
+  activeAlarms = [],
+  snoozedAlarms = [],
   notificationCounts,
+  notificationSeverityCounts,
   isNotificationUnread = () => false,
   onMarkNotificationRead = () => {},
   onMarkAllNotificationsRead = () => {},
+  onSnoozeNotification,
+  onUnsnoozeAllNotifications,
+  onDismissNotification,
+  alarmPrefs,
+  onUpdateAlarmPrefs,
+  browserPermission,
+  onRequestBrowserPermission,
+  onTestAlarmSound,
+  canEscalate = false,
   onSelectNotification = () => {},
   onRefreshNotifications,
 }) => {
@@ -285,17 +313,27 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </div>
 
-        {/* Separated Notifications Bell (Diskusi, Tugas, Update) */}
+        {/* Compact Smart Alarm & Notifications Bell */}
         <NotificationBell
           items={notificationItems}
+          activeAlarms={activeAlarms}
+          snoozedAlarms={snoozedAlarms}
           countsByCategory={fallbackCounts}
+          countsBySeverity={notificationSeverityCounts}
           isUnread={isNotificationUnread}
           onMarkAsRead={onMarkNotificationRead}
           onMarkAllAsRead={onMarkAllNotificationsRead}
+          onSnooze={onSnoozeNotification}
+          onUnsnoozeAll={onUnsnoozeAllNotifications}
+          onDismiss={onDismissNotification}
+          alarmPrefs={alarmPrefs}
+          onUpdateAlarmPrefs={onUpdateAlarmPrefs}
+          browserPermission={browserPermission}
+          onRequestBrowserPermission={onRequestBrowserPermission}
+          onTestAlarmSound={onTestAlarmSound}
+          canEscalate={canEscalate}
           onSelectNotification={onSelectNotification}
           onRefresh={onRefreshNotifications}
-          compact={false}
-          buttonClassName="relative inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 transition-colors"
         />
 
         {/* Primary Action Button: + Tambah Artikel */}

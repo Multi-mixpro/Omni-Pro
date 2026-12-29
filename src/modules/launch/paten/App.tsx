@@ -647,10 +647,22 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
           void notif.refetch();
         }}
         notificationItems={notif.items}
+        activeAlarms={notif.activeAlarms}
+        snoozedAlarms={notif.snoozedAlarms}
         notificationCounts={notif.countsByCategory}
+        notificationSeverityCounts={notif.countsBySeverity}
         isNotificationUnread={notif.isUnread}
         onMarkNotificationRead={notif.markAsRead}
         onMarkAllNotificationsRead={notif.markAllAsRead}
+        onSnoozeNotification={notif.snoozeItem}
+        onUnsnoozeAllNotifications={notif.unsnoozeAll}
+        onDismissNotification={notif.dismissItem}
+        alarmPrefs={notif.alarmPrefs}
+        onUpdateAlarmPrefs={notif.updateAlarmPrefs}
+        browserPermission={notif.browserPermission}
+        onRequestBrowserPermission={notif.requestBrowserPermission}
+        onTestAlarmSound={notif.testAlarmSound}
+        canEscalate={canEdit}
         onRefreshNotifications={() => void notif.refetch()}
         onSelectNotification={(item) => {
           if (item.workspace === 'creative') {
@@ -680,7 +692,7 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
         menuBadges={menuBadges}
       />
 
-      <div className={`paten-main ${isSidebarCollapsed ? 'md:pl-[76px]' : 'md:pl-[232px]'} transition-all duration-200 min-h-screen flex flex-col`}>
+      <div className={`paten-main ${isSidebarCollapsed ? 'md:pl-[56px]' : 'md:pl-[208px]'} transition-all duration-200 min-h-screen flex flex-col`}>
         {/* Sticky Article Header (when inspecting specific article views) */}
         {activeArticle &&
           ['brief', 'workspace', 'detail', 'discussion'].includes(activeTab) && (
@@ -815,13 +827,13 @@ export default function App({ currentUser, permissions = [] }: PatenAppProps) {
               tasks={scopedTasks}
               blockers={scopedBlockers}
               decisions={scopedDecisions}
-              onUpdateTask={handleUpdateTask}
-              onCreateTask={handleCreateTask}
+              onUpdateTask={canEdit ? handleUpdateTask : undefined}
+              onCreateTask={canEdit ? handleCreateTask : undefined}
               onDeleteTask={canEdit ? handleDeleteTask : undefined}
               onPurgeTasks={canEdit ? handlePurgeTasks : undefined}
-              onResolveBlocker={handleResolveBlocker}
-              onCreateBlocker={handleCreateBlocker}
-              onResolveDecision={handleResolveDecision}
+              onResolveBlocker={canEdit ? handleResolveBlocker : undefined}
+              onCreateBlocker={canEdit ? handleCreateBlocker : undefined}
+              onResolveDecision={canEdit ? handleResolveDecision : undefined}
               currentUserName={currentUser?.name}
               currentUserId={currentUser?.id}
             />

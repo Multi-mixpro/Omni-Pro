@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, Star, Trash2, X } from 'lucide-react';
+import { getThemeBadgeClass, useContentThemes } from './contentThemeRepository';
 import { CopyRichTextContent, stripCopyRichText } from './CopyRichText';
 import { button, errorText, field, Options, primary } from './CreativeForms';
 import { IdeaStatusChip, platformNames } from './IdeaGallery';
@@ -8,7 +9,7 @@ import { LinkThumb } from './LinkThumb';
 import { sourceLabel } from './references';
 import { ideaQueues, safeOutputUrl, saveIdea, type CopyTemplate, type Idea, type ListedIdea } from './repository';
 
-export type IdeaPatch = Partial<Pick<Idea, 'queue_state' | 'prioritized'>>;
+export type IdeaPatch = Partial<Pick<Idea, 'queue_state' | 'prioritized' | 'content_theme'>>;
 
 /** Panel detail ide di sisi kanan: pratinjau referensi besar dan aksi alur kerja. */
 export function IdeaDetail({ idea, unitName, script, canEdit, position, total, onStep, onClose, onPatched, onEdit, onDelete, onConvert, onViewScript }: {
@@ -28,6 +29,8 @@ export function IdeaDetail({ idea, unitName, script, canEdit, position, total, o
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const client = useQueryClient();
+  const themesQuery = useContentThemes(idea.business_unit_id ?? 'all');
+  const contentThemes = themesQuery.data ?? [];
   const [selected, setSelected] = useState(0);
   const [copied, setCopied] = useState('');
   const [hint, setHint] = useState('');
@@ -52,6 +55,7 @@ export function IdeaDetail({ idea, unitName, script, canEdit, position, total, o
         brief: idea.brief,
         platform: idea.platform,
         additional_platforms: idea.additional_platforms ?? [],
+        content_theme: idea.content_theme ?? '',
         reference_urls: idea.reference_urls ?? [],
         prioritized: idea.prioritized,
         queue_state: idea.queue_state,
@@ -95,6 +99,11 @@ export function IdeaDetail({ idea, unitName, script, canEdit, position, total, o
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <IdeaStatusChip idea={idea} />
+              {idea.content_theme && (
+                <span className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${getThemeBadgeClass(idea.content_theme, contentThemes)}`}>
+                  {idea.content_theme}
+                </span>
+              )}
               {idea.prioritized && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">Prioritas</span>}
             </div>
             <h2 className="mt-1 break-words text-lg font-extrabold leading-snug text-slate-900 dark:text-white">{idea.title}</h2>
@@ -179,6 +188,22 @@ export function IdeaDetail({ idea, unitName, script, canEdit, position, total, o
                   <span className="sr-only">Antrean ide</span>
                   <select className={`${field} !w-auto !py-1.5`} value={idea.queue_state} disabled={update.isPending} onChange={event => changeQueue(event.target.value as Idea['queue_state'])}>
                     <Options values={ideaQueues} />
+                  </select>
+                </label>
+              )}
+              {canEdit && (
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  <span className="sr-only">Tema konten</span>
+                  <select
+                    className={`${field} !w-auto max-w-[180px] !py-1.5 !text-xs`}
+                    value={idea.content_theme ?? ''}
+                    disabled={update.isPending}
+                    onChange={(event) => update.mutate({ content_theme: event.target.value })}
+                  >
+                    <option value="">Tanpa tema</option>
+                    {contentThemes.map((t) => (
+                      <option key={t.id} value={t.name}>{t.name}</option>
+                    ))}
                   </select>
                 </label>
               )}

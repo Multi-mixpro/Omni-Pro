@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, LayoutGrid, Link2, RefreshCw, Sparkles, Table2 } from 'lucide-react';
+import { Copy, ExternalLink, LayoutGrid, Link2, Pencil, RefreshCw, Sparkles, Table2, Trash2 } from 'lucide-react';
 import { useWorkspaceUnits, type WorkspaceUnit } from '../data/businessWorkspace';
 import { button, Editor, errorText, field, Label, Options, People, primary } from './CreativeForms';
 import { channelActivations, channelPlatforms, channelStatus, metrics } from './channelRepository';
@@ -9,6 +9,7 @@ import {
   accounts,
   accountSnapshots,
   accountStages,
+  deleteAccount,
   monetizationGoals,
   patchAccountFields,
   publications,
@@ -469,12 +470,14 @@ export function CreativeAccounts({
   const [viewMode, setViewMode] = useState<'matrix' | 'cards'>('matrix');
   const [patchError, setPatchError] = useState('');
   const [syncNotice, setSyncNotice] = useState('');
+  const [copiedWorkerCmd, setCopiedWorkerCmd] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkUnit, setBulkUnit] = useState(unit !== 'all' && unit !== 'unassigned' ? unit : '');
   const [bulkText, setBulkText] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
 
   // Controlled fields for single-account editor so pasting a profile URL auto-fills Platform, Handle & Channel ID
+  const [draftUnit, setDraftUnit] = useState('');
   const [draftPlatform, setDraftPlatform] = useState<SocialAccount['platform']>('instagram');
   const [draftHandle, setDraftHandle] = useState('');
   const [draftUrl, setDraftUrl] = useState('');
@@ -486,11 +489,13 @@ export function CreativeAccounts({
     setBulkOpen(false);
     setDetectedHint('');
     if (target === 'new') {
+      setDraftUnit(unit !== 'all' && unit !== 'unassigned' ? unit : '');
       setDraftPlatform('instagram');
       setDraftHandle('');
       setDraftUrl('');
       setDraftExternalId('');
     } else {
+      setDraftUnit(target.business_unit_id ?? '');
       setDraftPlatform(target.platform);
       setDraftHandle(target.handle);
       setDraftUrl(target.profile_url ?? '');
@@ -600,6 +605,23 @@ export function CreativeAccounts({
     onError: (e) => setPatchError(errorText(e)),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteAccount(id),
+    onSuccess: (_, id) => {
+      setPatchError('');
+      if (selected === id) setSelected(null);
+      setSyncNotice('Akun berhasil dihapus.');
+      void client.invalidateQueries({ queryKey: ['creative', userId, 'accounts'] });
+    },
+    onError: (e) => setPatchError(errorText(e)),
+  });
+
+  const handleDeleteAccount = (item: SocialAccount) => {
+    if (confirm(`Hapus akun "${item.handle}" (${channelPlatforms[item.platform]})?`)) {
+      deleteMutation.mutate(item.id);
+    }
+  };
+
   const visibleAccounts = useMemo(() => query.data?.slice(0, PAGE_SIZE) ?? [], [query.data]);
   const kpi = useMemo(() => {
     let activeCount = 0;
@@ -636,7 +658,7 @@ export function CreativeAccounts({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800/80">
+            <div className="hidden rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800/80 lg:inline-flex">
               <button
                 type="button"
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold ${
@@ -772,7 +794,29 @@ export function CreativeAccounts({
             {syncNotice}
           </p>
         )}
-        {patchError && <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">{patchError}</p>}
+        {patchError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">{patchError}</p>}
+
+        {visibleAccounts.some((a) => a.sync_status === 'manual' && ['instagram', 'tiktok'].includes(a.platform)) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <span>
+              Beberapa akun IG/TikTok dibatasi IP cloud. Jalankan <strong>Local PC Worker</strong> dari PC lokal agar foto profil &amp; follower tertarik 100% aman (Rp 0):
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const cmd = 'python "d:/Project Video/Bakso Ujo/tools/sync_social_accounts.py"';
+                navigator.clipboard.writeText(cmd).then(() => {
+                  setCopiedWorkerCmd(true);
+                  setTimeout(() => setCopiedWorkerCmd(false), 2000);
+                }).catch(() => {});
+              }}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 py-1 font-mono text-[11px] font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-slate-900 dark:text-amber-200"
+            >
+              <Copy size={11} />
+              {copiedWorkerCmd ? 'Perintah Tersalin!' : 'Salin Perintah Worker'}
+            </button>
+          </div>
+        )}
 
         {bulkOpen && canEdit && (
           <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 dark:border-indigo-500/30 dark:bg-indigo-950/20">
@@ -833,6 +877,290 @@ export function CreativeAccounts({
           </div>
         )}
 
+        {query.isPending && <TableSkeleton rows={5} />}
+        {query.isError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{errorText(query.error)}</p>}
+        {query.isSuccess && !visibleAccounts.length && (
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {debouncedSearch || platform || activeOnly ? 'Tidak ada akun yang cocok dengan filter.' : 'Belum ada akun pada unit ini.'}
+          </p>
+        )}
+
+        {/* VIEW 1: DESKTOP ADAPTIVE WORKSHEET MATRIX (>= 1024px) with Sticky Right Action */}
+        {viewMode === 'matrix' && visibleAccounts.length > 0 && (
+          <div className="hidden overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 lg:block">
+            <table className="creative-table w-full text-xs">
+              <thead>
+                <tr>
+                  <th className="min-w-[210px]">Akun &amp; Platform</th>
+                  <th className="w-[115px]">Status Sync</th>
+                  <th className="hidden xl:table-cell">Niche &amp; VO</th>
+                  <th className="w-[82px]">Kuota/Hari</th>
+                  <th className="w-[155px]">Fase Akun</th>
+                  <th className="hidden 2xl:table-cell">Target Monetisasi</th>
+                  <th className="hidden xl:table-cell">PIC</th>
+                  <th className="sticky right-0 z-10 w-[166px] bg-slate-100/95 text-right dark:bg-[#161f32]">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleAccounts.map((item) => {
+                  const badge = SYNC_BADGES[item.sync_status ?? 'never'] ?? SYNC_BADGES.never;
+                  return (
+                    <tr key={item.id} className={`group ${!item.is_active ? 'opacity-60' : ''}`}>
+                      <td>
+                        <AccountIdentity account={item} unit={unitMap.get(item.business_unit_id)} />
+                      </td>
+                      <td>
+                        <span className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                          {badge.label}
+                        </span>
+                        {item.last_synced_at && (
+                          <span className="mt-0.5 block font-mono text-[10px] text-slate-400">
+                            {time.format(new Date(item.last_synced_at))}
+                          </span>
+                        )}
+                      </td>
+                      <td className="hidden xl:table-cell">
+                        <p className="font-medium text-slate-800 dark:text-slate-100">{item.niche_pillar || '—'}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">VO: {item.voice_persona || 'Belum diset'}</p>
+                      </td>
+                      <td>
+                        {canEdit ? (
+                          <input
+                            key={`${item.id}-${item.daily_post_quota ?? 1}`}
+                            type="number"
+                            min={0}
+                            max={20}
+                            aria-label={`Kuota harian ${item.handle}`}
+                            defaultValue={item.daily_post_quota ?? 1}
+                            className="w-14 rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            onBlur={(e) => {
+                              const next = Math.min(Math.max(Math.round(Number(e.target.value) || 0), 0), 20);
+                              if (next !== (item.daily_post_quota ?? 1)) {
+                                patchMutation.mutate({ item, patch: { daily_post_quota: next } });
+                              }
+                            }}
+                          />
+                        ) : (
+                          <span className="font-mono">{item.daily_post_quota ?? 1}/hari</span>
+                        )}
+                      </td>
+                      <td>
+                        {canEdit ? (
+                          <select
+                            aria-label={`Fase akun ${item.handle}`}
+                            className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            value={item.account_stage ?? 'warmup'}
+                            onChange={(e) =>
+                              patchMutation.mutate({
+                                item,
+                                patch: { account_stage: e.target.value as SocialAccount['account_stage'] },
+                              })
+                            }
+                          >
+                            <Options values={accountStages} />
+                          </select>
+                        ) : (
+                          <span>{accountStages[item.account_stage] ?? item.account_stage}</span>
+                        )}
+                      </td>
+                      <td className="hidden 2xl:table-cell">
+                        {canEdit ? (
+                          <select
+                            aria-label={`Monetisasi ${item.handle}`}
+                            className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            value={item.monetization_goal ?? 'brand_traffic'}
+                            onChange={(e) =>
+                              patchMutation.mutate({
+                                item,
+                                patch: { monetization_goal: e.target.value as SocialAccount['monetization_goal'] },
+                              })
+                            }
+                          >
+                            <Options values={monetizationGoals} />
+                          </select>
+                        ) : (
+                          <span>{monetizationGoals[item.monetization_goal] ?? item.monetization_goal}</span>
+                        )}
+                      </td>
+                      <td className="hidden text-slate-600 dark:text-slate-300 xl:table-cell">
+                        {item.owner_id ? memberMap.get(item.owner_id) ?? '—' : '—'}
+                      </td>
+                      <td className="sticky right-0 z-10 whitespace-nowrap bg-white text-right shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.1)] group-hover:bg-slate-50 dark:bg-[#111827] dark:group-hover:bg-[#1b253b]">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          {canEdit && (
+                            <button
+                              type="button"
+                              title="Sync foto profil & follower"
+                              aria-label={`Sync ${item.handle}`}
+                              disabled={syncMutation.isPending}
+                              className={`${button} !h-7 !w-7 !p-0`}
+                              onClick={() => syncMutation.mutate(item.id)}
+                            >
+                              <RefreshCw size={12} className={syncMutation.isPending ? 'animate-spin' : ''} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className={`${selected === item.id ? primary : button} !h-7 !px-2 !text-[11px]`}
+                            onClick={() => setSelected(item.id)}
+                          >
+                            Performa
+                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              title="Edit akun"
+                              aria-label={`Edit ${item.handle}`}
+                              className={`${button} !h-7 !w-7 !p-0`}
+                              onClick={() => openAccountEditor(item)}
+                            >
+                              <Pencil size={12} />
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              title="Hapus akun"
+                              aria-label={`Hapus ${item.handle}`}
+                              disabled={deleteMutation.isPending}
+                              className={`${button} !h-7 !w-7 !p-0 !text-rose-600 hover:!bg-rose-50 dark:!text-rose-400`}
+                              onClick={() => handleDeleteAccount(item)}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* VIEW 2: RESPONSIVE CARDS (Always shown on < 1024px, or when viewMode === 'cards') */}
+        {visibleAccounts.length > 0 && (
+          <ul className={`grid gap-2.5 sm:grid-cols-2 ${viewMode === 'matrix' ? 'lg:hidden' : ''}`}>
+            {visibleAccounts.map((item) => {
+              const badge = SYNC_BADGES[item.sync_status ?? 'never'] ?? SYNC_BADGES.never;
+              return (
+                <li
+                  className={`space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900/40 ${!item.is_active ? 'opacity-65' : ''}`}
+                  key={item.id}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <AccountIdentity account={item} unit={unitMap.get(item.business_unit_id)} />
+                    <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}>
+                      {badge.label}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 text-xs">
+                    {item.niche_pillar && (
+                      <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200">
+                        {item.niche_pillar}
+                      </span>
+                    )}
+                    {item.voice_persona && (
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        VO: {item.voice_persona}
+                      </span>
+                    )}
+                  </div>
+                  {canEdit ? (
+                    <div className="grid grid-cols-[72px_1fr] gap-2">
+                      <input
+                        key={`${item.id}-card-${item.daily_post_quota ?? 1}`}
+                        type="number"
+                        min={0}
+                        max={20}
+                        aria-label={`Kuota harian ${item.handle}`}
+                        defaultValue={item.daily_post_quota ?? 1}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        onBlur={(e) => {
+                          const next = Math.min(Math.max(Math.round(Number(e.target.value) || 0), 0), 20);
+                          if (next !== (item.daily_post_quota ?? 1)) {
+                            patchMutation.mutate({ item, patch: { daily_post_quota: next } });
+                          }
+                        }}
+                      />
+                      <select
+                        aria-label={`Fase akun ${item.handle}`}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        value={item.account_stage ?? 'warmup'}
+                        onChange={(e) =>
+                          patchMutation.mutate({
+                            item,
+                            patch: { account_stage: e.target.value as SocialAccount['account_stage'] },
+                          })
+                        }
+                      >
+                        <Options values={accountStages} />
+                      </select>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {item.daily_post_quota ?? 1}/hari · {accountStages[item.account_stage] ?? item.account_stage} · PIC: {item.owner_id ? memberMap.get(item.owner_id) ?? '—' : '—'}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {canEdit && (
+                        <button
+                          type="button"
+                          disabled={syncMutation.isPending}
+                          className={`${button} !h-7 !px-2 !text-xs`}
+                          onClick={() => syncMutation.mutate(item.id)}
+                          title="Sync profil & follower"
+                        >
+                          <RefreshCw size={12} className={syncMutation.isPending ? 'animate-spin' : ''} /> Sync
+                        </button>
+                      )}
+                      <button className={`${button} !h-7 !px-2.5 !text-xs`} onClick={() => setSelected(item.id)}>
+                        Performa
+                      </button>
+                      {canEdit && (
+                        <button className={`${button} !h-7 !px-2.5 !text-xs`} onClick={() => openAccountEditor(item)}>
+                          Edit
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {safeOutputUrl(item.profile_url) && (
+                        <a className={`${button} !h-7 !px-2 !text-xs`} href={safeOutputUrl(item.profile_url)} target="_blank" rel="noopener noreferrer">
+                          ↗
+                        </a>
+                      )}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          disabled={deleteMutation.isPending}
+                          aria-label={`Hapus ${item.handle}`}
+                          className={`${button} !h-7 !w-7 !p-0 !text-rose-600 hover:!bg-rose-50 dark:!text-rose-400`}
+                          onClick={() => handleDeleteAccount(item)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        <CreativePager page={page} next={(query.data?.length ?? 0) > PAGE_SIZE} onPage={(next) => { setPage(next); setSelected(null); }} />
+      </section>
+
+      {/* Slide-Over Drawer for Create / Edit Account (NEVER off-screen!) */}
+      <SlideOverDrawer
+        open={Boolean(editor)}
+        onClose={() => setEditor(null)}
+        title={row ? `Edit Akun — ${row.handle}` : 'Tambah Akun Kanal Baru'}
+        subtitle="Tempel link profil IG, TikTok, YouTube, Threads, atau X untuk auto-deteksi."
+        size="lg"
+      >
         {editor && (
           <Editor
             key={row?.id ?? 'new'}
@@ -840,6 +1168,7 @@ export function CreativeAccounts({
             onCancel={() => setEditor(null)}
             onSaved={(savedId) => {
               setEditor(null);
+              setSyncNotice(row ? 'Perubahan akun tersimpan. Menyinkronkan profil…' : 'Akun baru ditambahkan. Menyinkronkan profil…');
               void client.invalidateQueries({ queryKey: ['creative', userId, 'accounts'] });
               if (savedId) {
                 syncMutation.mutate(savedId);
@@ -854,9 +1183,9 @@ export function CreativeAccounts({
               const quota = Number.isFinite(quotaRaw) ? Math.min(Math.max(Math.round(quotaRaw), 0), 20) : 1;
               return saveAccount(
                 {
-                  business_unit_id: row?.business_unit_id ?? value(data, 'unit'),
+                  business_unit_id: value(data, 'unit') || row?.business_unit_id || '',
                   handle: value(data, 'handle') || parsed?.handle || '',
-                  platform: (row?.platform ?? value(data, 'platform') ?? parsed?.platform ?? 'instagram') as SocialAccount['platform'],
+                  platform: (value(data, 'platform') || row?.platform || parsed?.platform || 'instagram') as SocialAccount['platform'],
                   profile_url: url,
                   external_account_id: value(data, 'external_account_id') || parsed?.externalAccountId || '',
                   owner_id: value(data, 'person') || null,
@@ -880,35 +1209,37 @@ export function CreativeAccounts({
                   maxLength={1024}
                   value={draftUrl}
                   onChange={(e) => handleProfileUrlChange(e.target.value)}
-                  placeholder="https://www.instagram.com/baksoujobogor/ atau https://www.tiktok.com/@ggsupply.id"
+                  placeholder="https://www.instagram.com/baksoujo__/ atau https://www.tiktok.com/@ggsupply.id"
                 />
               </Label>
               {detectedHint && (
                 <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">✓ {detectedHint}</p>
               )}
             </div>
-            {!row && (
-              <Label title="Unit bisnis">
-                <select name="unit" className={field} defaultValue={unit !== 'all' ? unit : ''} required>
-                  <option value="">Pilih unit</option>
-                  {units.data?.filter((item) => item.is_active).map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
-                </select>
-              </Label>
-            )}
-            {!row && (
-              <Label title="Platform">
-                <select
-                  name="platform"
-                  className={field}
-                  value={draftPlatform}
-                  onChange={(e) => setDraftPlatform(e.target.value as SocialAccount['platform'])}
-                >
-                  <Options values={channelPlatforms} />
-                </select>
-              </Label>
-            )}
+            <Label title="Unit bisnis">
+              <select
+                name="unit"
+                className={field}
+                value={draftUnit}
+                onChange={(e) => setDraftUnit(e.target.value)}
+                required
+              >
+                <option value="">Pilih unit</option>
+                {units.data?.filter((item) => item.is_active || item.id === row?.business_unit_id).map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </Label>
+            <Label title="Platform">
+              <select
+                name="platform"
+                className={field}
+                value={draftPlatform}
+                onChange={(e) => setDraftPlatform(e.target.value as SocialAccount['platform'])}
+              >
+                <Options values={channelPlatforms} />
+              </select>
+            </Label>
             <Label title="Handle / nama akun">
               <input
                 name="handle"
@@ -938,190 +1269,7 @@ export function CreativeAccounts({
             <label className="flex items-center gap-2 text-sm"><input name="active" type="checkbox" defaultChecked={row?.is_active ?? true} /> Akun aktif</label>
           </Editor>
         )}
-
-        {query.isPending && <TableSkeleton rows={5} />}
-        {query.isError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{errorText(query.error)}</p>}
-        {query.isSuccess && !visibleAccounts.length && (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {debouncedSearch || platform || activeOnly ? 'Tidak ada akun yang cocok dengan filter.' : 'Belum ada akun pada unit ini.'}
-          </p>
-        )}
-
-        {/* VIEW 1: COMPACT WORKSHEET MATRIX */}
-        {viewMode === 'matrix' && visibleAccounts.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
-            <table className="creative-table min-w-[960px] text-xs">
-              <thead>
-                <tr>
-                  <th>Akun &amp; Platform</th>
-                  <th>Status Sync</th>
-                  <th>Niche &amp; VO</th>
-                  <th>Kuota/Hari</th>
-                  <th>Fase Akun</th>
-                  <th>Target Monetisasi</th>
-                  <th>PIC</th>
-                  <th className="text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleAccounts.map((item) => {
-                  const badge = SYNC_BADGES[item.sync_status ?? 'never'] ?? SYNC_BADGES.never;
-                  return (
-                    <tr key={item.id} className={!item.is_active ? 'opacity-60' : ''}>
-                      <td>
-                        <AccountIdentity account={item} unit={unitMap.get(item.business_unit_id)} />
-                      </td>
-                      <td>
-                        <span className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
-                          {badge.label}
-                        </span>
-                        {item.last_synced_at && (
-                          <span className="mt-0.5 block font-mono text-[10px] text-slate-400">
-                            {time.format(new Date(item.last_synced_at))}
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        <p className="font-medium text-slate-800 dark:text-slate-100">{item.niche_pillar || '—'}</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">VO: {item.voice_persona || 'Belum diset'}</p>
-                      </td>
-                      <td>
-                        {canEdit ? (
-                          <input
-                            type="number"
-                            min={0}
-                            max={20}
-                            aria-label={`Kuota harian ${item.handle}`}
-                            defaultValue={item.daily_post_quota ?? 1}
-                            className="w-16 rounded-md border border-slate-200 bg-white px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                            onBlur={(e) => {
-                              const next = Math.min(Math.max(Math.round(Number(e.target.value) || 0), 0), 20);
-                              if (next !== (item.daily_post_quota ?? 1)) {
-                                patchMutation.mutate({ item, patch: { daily_post_quota: next } });
-                              }
-                            }}
-                          />
-                        ) : (
-                          <span className="font-mono">{item.daily_post_quota ?? 1}/hari</span>
-                        )}
-                      </td>
-                      <td>
-                        {canEdit ? (
-                          <select
-                            aria-label={`Fase akun ${item.handle}`}
-                            className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                            value={item.account_stage ?? 'warmup'}
-                            onChange={(e) =>
-                              patchMutation.mutate({
-                                item,
-                                patch: { account_stage: e.target.value as SocialAccount['account_stage'] },
-                              })
-                            }
-                          >
-                            <Options values={accountStages} />
-                          </select>
-                        ) : (
-                          <span>{accountStages[item.account_stage] ?? item.account_stage}</span>
-                        )}
-                      </td>
-                      <td>
-                        {canEdit ? (
-                          <select
-                            aria-label={`Monetisasi ${item.handle}`}
-                            className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                            value={item.monetization_goal ?? 'brand_traffic'}
-                            onChange={(e) =>
-                              patchMutation.mutate({
-                                item,
-                                patch: { monetization_goal: e.target.value as SocialAccount['monetization_goal'] },
-                              })
-                            }
-                          >
-                            <Options values={monetizationGoals} />
-                          </select>
-                        ) : (
-                          <span>{monetizationGoals[item.monetization_goal] ?? item.monetization_goal}</span>
-                        )}
-                      </td>
-                      <td className="text-slate-600 dark:text-slate-300">
-                        {item.owner_id ? memberMap.get(item.owner_id) ?? '—' : '—'}
-                      </td>
-                      <td className="text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {canEdit && (
-                            <button
-                              type="button"
-                              title="Sync foto profil & follower"
-                              aria-label={`Sync ${item.handle}`}
-                              disabled={syncMutation.isPending}
-                              className={`${button} !px-2 !py-1 !text-xs`}
-                              onClick={() => syncMutation.mutate(item.id)}
-                            >
-                              <RefreshCw size={12} className={syncMutation.isPending ? 'animate-spin' : ''} />
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className={`${selected === item.id ? primary : button} !px-2.5 !py-1 !text-xs`}
-                            onClick={() => setSelected(item.id)}
-                          >
-                            Performa
-                          </button>
-                          {canEdit && (
-                            <button type="button" className={`${button} !px-2.5 !py-1 !text-xs`} onClick={() => openAccountEditor(item)}>
-                              Edit
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* VIEW 2: CARDS */}
-        {viewMode === 'cards' && visibleAccounts.length > 0 && (
-          <ul className="grid gap-2.5 sm:grid-cols-2">
-            {visibleAccounts.map((item) => {
-              const badge = SYNC_BADGES[item.sync_status ?? 'never'] ?? SYNC_BADGES.never;
-              return (
-                <li className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800 dark:bg-slate-900/30" key={item.id}>
-                  <div className="flex items-start justify-between gap-2">
-                    <AccountIdentity account={item} unit={unitMap.get(item.business_unit_id)} />
-                    <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}>
-                      {badge.label}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 text-xs">
-                    {item.niche_pillar && <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200">{item.niche_pillar}</span>}
-                    {item.voice_persona && <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-slate-200">VO: {item.voice_persona}</span>}
-                    <span className="rounded-md bg-teal-50 px-2 py-0.5 font-mono text-teal-800 dark:bg-teal-500/20 dark:text-teal-200">{item.daily_post_quota ?? 1}/hari · {accountStages[item.account_stage] ?? item.account_stage}</span>
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    PIC: {item.owner_id ? memberMap.get(item.owner_id) ?? 'Belum ditetapkan' : 'Belum ditetapkan'}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button className={`${button} !text-xs`} onClick={() => setSelected(item.id)}>
-                      Performa &amp; Feed
-                    </button>
-                    {canEdit && <button className={`${button} !text-xs`} onClick={() => openAccountEditor(item)}>Edit</button>}
-                    {safeOutputUrl(item.profile_url) && (
-                      <a className={`${button} !text-xs`} href={safeOutputUrl(item.profile_url)} target="_blank" rel="noopener noreferrer">
-                        Profil ↗
-                      </a>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        <CreativePager page={page} next={(query.data?.length ?? 0) > PAGE_SIZE} onPage={(next) => { setPage(next); setSelected(null); }} />
-      </section>
+      </SlideOverDrawer>
 
       {/* Slide-Over Drawer for Account Performance & Synced Feed */}
       <SlideOverDrawer

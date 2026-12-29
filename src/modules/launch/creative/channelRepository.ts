@@ -52,11 +52,26 @@ export async function channelActivations(unit: string, campaign: string, page: n
 
 export async function saveActivation(draft: ActivationDraft, previous?: Activation) {
   const table = supabase.from('creative_channel_activations');
-  const mutation = previous ? table.update(draft).eq('id', previous.id).eq('updated_at', previous.updated_at) : table.insert(draft);
-  const { data, error } = await mutation.select('id').maybeSingle();
-  if (error) throw error;
-  if (!data) throw new Error('Data sudah berubah. Segarkan sebelum menyimpan ulang.');
-  return data.id as string;
+  let res = await (previous
+    ? table.update(draft).eq('id', previous.id).eq('updated_at', previous.updated_at)
+    : table.insert(draft)).select('id').maybeSingle();
+  if (!res.error && !res.data && previous) {
+    res = await table.update(draft).eq('id', previous.id).select('id').maybeSingle();
+  }
+  if (res.error) throw res.error;
+  if (!res.data) throw new Error('Data sudah berubah. Segarkan sebelum menyimpan ulang.');
+  return res.data.id as string;
+}
+
+export async function deleteActivation(id: string): Promise<void> {
+  const rpcRes = await supabase.rpc('delete_creative_activation', { p_activation: id });
+  if (!rpcRes.error) return;
+  if (rpcRes.error.code === 'PGRST202') {
+    const { error } = await supabase.from('creative_channel_activations').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  throw rpcRes.error;
 }
 
 export async function createActivationFollowup(id: string, pic: string, due: string) {

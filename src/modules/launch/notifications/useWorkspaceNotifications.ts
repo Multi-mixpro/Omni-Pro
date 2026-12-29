@@ -1,13 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { isDemoText } from '../creative/repository';
 
 export type NotificationCategory = 'discussion' | 'task' | 'update';
+export type NotificationSeverity = 'critical' | 'warning' | 'info';
+export type AlarmRuleCode =
+  | 'overdue_task'
+  | 'blocked_task'
+  | 'pending_approval'
+  | 'due_today'
+  | 'stale_sync'
+  | 'render_failed'
+  | 'overdue_evaluation'
+  | 'nudge';
 
 export interface NotificationItem {
   id: string;
   category: NotificationCategory;
+  severity: NotificationSeverity;
+  alarmCode?: AlarmRuleCode;
+  dueDate?: string;
   workspace: 'creative' | 'launch';
   badgeLabel: string;
   title: string;
@@ -18,6 +31,13 @@ export interface NotificationItem {
   articleId?: string;
   campaignId?: string;
   taskId?: string;
+}
+
+export interface AlarmPreferences {
+  browserPushEnabled: boolean;
+  soundEnabled: boolean;
+  minSeverity: 'critical' | 'warning';
+  quietHoursEnabled: boolean;
 }
 
 export interface CreativeMenuBadges {
@@ -46,6 +66,17 @@ export interface LaunchMenuBadges {
 
 const READ_IDS_STORAGE_KEY = 'mix_pro_read_notifications_v1';
 const LAST_CLEARED_AT_KEY = 'mix_pro_notifications_cleared_at_v1';
+const SNOOZED_STORAGE_KEY = 'mix_pro_notif_snoozed_v1';
+const DISMISSED_STORAGE_KEY = 'mix_pro_notif_dismissed_v1';
+const ALARM_PREFS_STORAGE_KEY = 'mix_pro_alarm_prefs_v1';
+const ANNOUNCED_SESSION_KEY = 'mix_pro_alarm_announced_v1';
+
+const DEFAULT_ALARM_PREFS: AlarmPreferences = {
+  browserPushEnabled: false,
+  soundEnabled: true,
+  minSeverity: 'warning',
+  quietHoursEnabled: false,
+};
 
 function getReadSet(userId: string): Set<string> {
   if (!userId) return new Set();
@@ -61,11 +92,8 @@ function getReadSet(userId: string): Set<string> {
 function saveReadSet(userId: string, set: Set<string>) {
   if (!userId) return;
   try {
-    const arr = Array.from(set).slice(-500);
-    localStorage.setItem(`${READ_IDS_STORAGE_KEY}:${userId}`, JSON.stringify(arr));
-  } catch {
-    /* ignore */
-  }
+    localStorage.setItem(`${READ_IDS_STORAGE_KEY}:${userId}`, JSON.stringify(Array.from(set).slice(-500)));
+  } catch { /* ignore */ }
 }
 
 function getClearedAt(userId: string): string {
@@ -75,6 +103,108 @@ function getClearedAt(userId: string): string {
   } catch {
     return '';
   }
+}
+
+function getSnoozedMap(userId: string): Record<string, number> {
+  if (!userId) return {};
+  try {
+    const raw = localStorage.getItem(`${SNOOZED_STORAGE_KEY}:${userId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSnoozedMap(userId: string, map: Record<string, number>) {
+  if (!userId) return;
+  try {
+    const now = Date.now();
+    const cleaned = Object.fromEntries(Object.entries(map).filter(([, until]) => until > now));
+    localStorage.setItem(`${SNOOZED_STORAGE_KEY}:${userId}`, JSON.stringify(cleaned));
+  } catch { /* ignore */ }
+}
+
+function getDismissedSet(userId: string): Set<string> {
+  if (!userId) return new Set();
+  try {
+    const raw = localStorage.getItem(`${DISMISSED_STORAGE_KEY}:${userId}`);
+    if (!raw) return new Set();
+    return new Set(JSON.parse(raw) as string[]);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDismissedSet(userId: string, set: Set<string>) {
+  if (!userId) return;
+  try {
+    localStorage.setItem(`${DISMISSED_STORAGE_KEY}:${userId}`, JSON.stringify(Array.from(set).slice(-400)));
+  } catch { /* ignore */ }
+}
+
+function getAlarmPrefs(userId: string): AlarmPreferences {
+  if (!userId) return DEFAULT_ALARM_PREFS;
+  try {
+    const raw = localStorage.getItem(`${ALARM_PREFS_STORAGE_KEY}:${userId}`);
+    if (!raw) return DEFAULT_ALARM_PREFS;
+    return { ...DEFAULT_ALARM_PREFS, ...(JSON.parse(raw) as Partial<AlarmPreferences>) };
+  } catch {
+    return DEFAULT_ALARM_PREFS;
+  }
+}
+
+function saveAlarmPrefs(userId: string, prefs: AlarmPreferences) {
+  if (!userId) return;
+  try {
+    localStorage.setItem(`${ALARM_PREFS_STORAGE_KEY}:${userId}`, JSON.stringify(prefs));
+  } catch { /* ignore */ }
+}
+
+function isQuietHoursWib(): boolean {
+  const wibHour = (new Date().getUTCHours() + 7) % 24;
+  return wibHour >= 22 || wibHour < 7;
+}
+
+export function playAlarmChime(severity: 'critical' | 'warning' = 'warning') {
+  if (typeof window === 'undefined') return;
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    const ctx = new AudioCtx();
+    const playTone = (freq: number, startOffset: number, duration: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + startOffset);
+      gain.gain.exponentialRampToValueAtTime(0.11, ctx.currentTime + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + startOffset);
+      osc.stop(ctx.currentTime + startOffset + duration + 0.02);
+    };
+    if (severity === 'critical') {
+      playTone(880, 0, 0.14);
+      playTone(1174.66, 0.16, 0.18);
+    } else {
+      playTone(659.25, 0, 0.16);
+    }
+    setTimeout(() => void ctx.close().catch(() => {}), 600);
+  } catch { /* ignore autoplay restrictions */ }
+}
+
+export function nextTomorrowMorningWibMs(): number {
+  const now = new Date();
+  const wibMs = now.getTime() + 7 * 3600_000;
+  const wibDate = new Date(wibMs);
+  wibDate.setUTCHours(8, 0, 0, 0);
+  if (wibDate.getTime() <= wibMs) {
+    wibDate.setUTCDate(wibDate.getUTCDate() + 1);
+  }
+  return wibDate.getTime() - 7 * 3600_000;
 }
 
 type AuthorJoin = { full_name?: string } | { full_name?: string }[] | null;
@@ -95,7 +225,9 @@ async function safeSelect<T>(promise: PromiseLike<{ data: T[] | null; error: unk
 }
 
 export async function fetchWorkspaceNotifications(userId: string, signal?: AbortSignal) {
-  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const nowMs = Date.now();
+  const today = new Date(nowMs + 7 * 3600_000).toISOString().slice(0, 10);
+  const staleSyncCutoffMs = nowMs - 36 * 3600_000;
 
   const [
     taskComments,
@@ -109,6 +241,8 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
     launchBlockers,
     launchApprovals,
     launchUpdates,
+    socialAccounts,
+    failedRenders,
   ] = await Promise.all([
     safeSelect<{
       id: string;
@@ -123,7 +257,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
         .from('creative_task_comments')
         .select('id,task_id,body,created_at,author_id,author:profiles!creative_task_comments_author_id_fkey(full_name),task:creative_tasks(title)')
         .order('created_at', { ascending: false })
-        .limit(25)
+        .limit(20)
         .abortSignal(signal as AbortSignal),
     ),
     safeSelect<{
@@ -139,7 +273,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
         .from('creative_campaign_comments')
         .select('id,campaign_id,body,created_at,author_id,author:profiles!creative_campaign_comments_author_id_fkey(full_name),campaign:creative_campaigns(name)')
         .order('created_at', { ascending: false })
-        .limit(25)
+        .limit(20)
         .abortSignal(signal as AbortSignal),
     ),
     safeSelect<{
@@ -157,7 +291,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
         .from('launch_comments')
         .select('id,project_id,body,is_decision_request,decision_status,created_at,author_id,author:profiles!launch_comments_author_id_fkey(full_name),project:launch_projects(code,article_name)')
         .order('created_at', { ascending: false })
-        .limit(30)
+        .limit(25)
         .abortSignal(signal as AbortSignal),
     ),
     safeSelect<{
@@ -179,7 +313,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
         .select('id,title,status,priority,assignee_id,reviewer_id,approver_id,approved_at,due_on,publish_on,blocker,updated_at')
         .not('status', 'in', '(cancelled)')
         .order('updated_at', { ascending: false })
-        .limit(40)
+        .limit(45)
         .abortSignal(signal as AbortSignal),
     ),
     safeSelect<{
@@ -195,7 +329,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
         .from('creative_task_events')
         .select('id,task_id,kind,detail,recipient_id,created_at,task:creative_tasks(title)')
         .order('created_at', { ascending: false })
-        .limit(25)
+        .limit(20)
         .abortSignal(signal as AbortSignal),
     ),
     safeSelect<{
@@ -243,7 +377,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
         .select('id,project_id,title,status,priority,assignee_id,due_date,updated_at,created_at')
         .neq('status', 'DONE')
         .order('created_at', { ascending: false })
-        .limit(25)
+        .limit(30)
         .abortSignal(signal as AbortSignal),
     ),
     safeSelect<{
@@ -290,7 +424,38 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
         .from('launch_progress_updates')
         .select('id,project_id,update_type,current_text,completed_text,created_at,author:profiles!launch_progress_updates_author_id_fkey(full_name)')
         .order('created_at', { ascending: false })
-        .limit(20)
+        .limit(15)
+        .abortSignal(signal as AbortSignal),
+    ),
+    safeSelect<{
+      id: string;
+      handle: string;
+      platform: string;
+      sync_status: string | null;
+      last_synced_at: string | null;
+      sync_error: string | null;
+    }>(
+      supabase
+        .from('creative_accounts')
+        .select('id,handle,platform,sync_status,last_synced_at,sync_error')
+        .eq('is_active', true)
+        .limit(40)
+        .abortSignal(signal as AbortSignal),
+    ),
+    safeSelect<{
+      id: string;
+      task_id: string | null;
+      status: string;
+      error_message: string | null;
+      updated_at: string;
+      task: { title?: string } | { title?: string }[] | null;
+    }>(
+      supabase
+        .from('creative_render_jobs')
+        .select('id,task_id,status,error_message,updated_at,task:creative_tasks(title)')
+        .eq('status', 'failed')
+        .order('updated_at', { ascending: false })
+        .limit(8)
         .abortSignal(signal as AbortSignal),
     ),
   ]);
@@ -309,6 +474,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
     items.push({
       id: `disc-task-${c.id}`,
       category: 'discussion',
+      severity: 'info',
       workspace: 'creative',
       badgeLabel: 'Diskusi Tugas',
       title: `${authorNameOf(c.author)} mengomentari "${taskTitle}"`,
@@ -328,6 +494,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
     items.push({
       id: `disc-camp-${c.id}`,
       category: 'discussion',
+      severity: 'info',
       workspace: 'creative',
       badgeLabel: 'Diskusi Kampanye',
       title: `${authorNameOf(c.author)} di kampanye "${campName}"`,
@@ -348,6 +515,8 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
         items.push({
           id: `dec-art-${c.id}`,
           category: 'update',
+          severity: 'warning',
+          alarmCode: 'pending_approval',
           workspace: 'launch',
           badgeLabel: 'Butuh Keputusan',
           title: `Permintaan keputusan pada ${label}`,
@@ -362,6 +531,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
       items.push({
         id: `disc-art-${c.id}`,
         category: 'discussion',
+        severity: 'info',
         workspace: 'launch',
         badgeLabel: 'Diskusi Artikel',
         title: `${authorNameOf(c.author)} berdiskusi di ${label}`,
@@ -373,19 +543,40 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
     }
   }
 
-  // 4. Creative Tasks & Reviews
-  const validCreativeTasks = creativeTasks.filter(t => !isDemoText(t.title));
+  // 4. Creative Tasks Alarms (only truly actionable: blocked, overdue, due today, review/approval)
+  const validCreativeTasks = creativeTasks.filter((t) => !isDemoText(t.title));
   for (const t of validCreativeTasks) {
-    const isOverdue = Boolean(t.due_on && t.due_on < today && t.status !== 'done');
+    if (t.status === 'done') continue;
+    const isOverdue = Boolean(t.due_on && t.due_on < today);
+    const isDueToday = Boolean(t.due_on === today || t.publish_on === today);
     const isWaitingReview = t.status === 'review' || (t.status === 'ready' && t.approver_id && !t.approved_at);
-    if (t.status === 'blocked' || isOverdue) {
+
+    if (t.status === 'blocked') {
       items.push({
-        id: `task-alert-${t.id}-${t.status}`,
+        id: `task-blocked-${t.id}-${today}`,
         category: 'task',
+        severity: 'critical',
+        alarmCode: 'blocked_task',
+        dueDate: t.due_on ?? undefined,
         workspace: 'creative',
-        badgeLabel: t.status === 'blocked' ? 'Tugas Terhambat' : 'Lewat Deadline',
+        badgeLabel: 'Tugas Terhambat',
         title: t.title,
-        body: t.blocker ? `Hambatan: ${t.blocker}` : `Deadline: ${t.due_on ?? 'Segera'} · Status: ${t.status.toUpperCase()}`,
+        body: t.blocker ? `Hambatan: ${t.blocker}` : 'Tugas dalam status terhambat.',
+        createdAt: t.updated_at,
+        targetSection: 'work',
+        taskId: t.id,
+      });
+    } else if (isOverdue) {
+      items.push({
+        id: `task-overdue-${t.id}-${today}`,
+        category: 'task',
+        severity: 'critical',
+        alarmCode: 'overdue_task',
+        dueDate: t.due_on ?? undefined,
+        workspace: 'creative',
+        badgeLabel: 'Lewat Deadline',
+        title: t.title,
+        body: `Deadline ${t.due_on} telah terlewat · Status: ${t.status.toUpperCase()}`,
         createdAt: t.updated_at,
         targetSection: 'work',
         taskId: t.id,
@@ -394,6 +585,9 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
       items.push({
         id: `task-rev-${t.id}-${t.updated_at}`,
         category: 'update',
+        severity: 'warning',
+        alarmCode: 'pending_approval',
+        dueDate: t.due_on ?? undefined,
         workspace: 'creative',
         badgeLabel: t.status === 'review' ? 'Menunggu Review' : 'Menunggu Approval',
         title: t.title,
@@ -402,14 +596,17 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
         targetSection: 'decisions',
         taskId: t.id,
       });
-    } else if (t.status !== 'done') {
+    } else if (isDueToday) {
       items.push({
-        id: `task-active-${t.id}`,
+        id: `task-today-${t.id}-${today}`,
         category: 'task',
+        severity: 'warning',
+        alarmCode: 'due_today',
+        dueDate: today,
         workspace: 'creative',
-        badgeLabel: t.assignee_id === userId ? 'Tugas Saya' : 'Tugas Creative',
+        badgeLabel: t.publish_on === today ? 'Tayang Hari Ini' : 'Deadline Hari Ini',
         title: t.title,
-        body: `Status: ${t.status.toUpperCase()}${t.due_on ? ` · Deadline ${t.due_on}` : ''}`,
+        body: `Target hari ini (${today}) · Status: ${t.status.toUpperCase()}`,
         createdAt: t.updated_at,
         targetSection: 'work',
         taskId: t.id,
@@ -417,7 +614,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
     }
   }
 
-  // 5. Creative Task Events (Nudges, Publications, Status updates)
+  // 5. Creative Task Events (Nudges = warning alarm; Publications = info)
   for (const ev of creativeEvents) {
     const taskObj = Array.isArray(ev.task) ? ev.task[0] : ev.task;
     const taskTitle = taskObj?.title ?? 'Tugas Creative';
@@ -426,6 +623,8 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
       items.push({
         id: `ev-nudge-${ev.id}`,
         category: 'task',
+        severity: 'warning',
+        alarmCode: 'nudge',
         workspace: 'creative',
         badgeLabel: 'Tindak Lanjut',
         title: `Permintaan tindak lanjut: "${taskTitle}"`,
@@ -438,6 +637,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
       items.push({
         id: `ev-upd-${ev.id}`,
         category: 'update',
+        severity: 'info',
         workspace: 'creative',
         badgeLabel: ev.kind === 'publication' ? 'Bukti Tayang' : 'Update Tugas',
         title: taskTitle,
@@ -449,15 +649,19 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
     }
   }
 
-  // 6. Creative Channel Activations
-  const validActivations = creativeActivations.filter(a => !isDemoText(a.name));
+  // 6. Creative Channel Activations (overdue = critical, today = warning)
+  const validActivations = creativeActivations.filter((a) => !isDemoText(a.name));
   for (const act of validActivations) {
     if (act.review_on <= today || act.status === 'review') {
+      const isLate = act.review_on < today;
       items.push({
-        id: `act-eval-${act.id}`,
+        id: `act-eval-${act.id}-${today}`,
         category: 'update',
+        severity: isLate ? 'critical' : 'warning',
+        alarmCode: isLate ? 'overdue_evaluation' : 'due_today',
+        dueDate: act.review_on,
         workspace: 'creative',
-        badgeLabel: act.review_on < today ? 'Evaluasi Terlambat' : 'Evaluasi Kanal',
+        badgeLabel: isLate ? 'Evaluasi Terlambat' : 'Evaluasi Kanal',
         title: act.name,
         body: `Jadwal evaluasi kanal: ${act.review_on}`,
         createdAt: act.updated_at,
@@ -467,11 +671,54 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
     }
   }
 
-  // 7. Launch Tasks & Blockers
+  // 7. Social Account Sync Errors / Stale Sync
+  for (const acc of socialAccounts) {
+    if (isDemoText(acc.handle)) continue;
+    const isErr = acc.sync_status === 'error';
+    const isStale =
+      acc.sync_status !== 'manual' &&
+      (!acc.last_synced_at || new Date(acc.last_synced_at).getTime() < staleSyncCutoffMs);
+    if (isErr || isStale) {
+      items.push({
+        id: `acc-sync-${acc.id}-${today}`,
+        category: 'update',
+        severity: 'warning',
+        alarmCode: 'stale_sync',
+        workspace: 'creative',
+        badgeLabel: isErr ? 'Sync Akun Gagal' : 'Sync Akun Usang',
+        title: `${acc.handle} (${acc.platform.toUpperCase()})`,
+        body: acc.sync_error || 'Belum tersinkron dalam 36 jam terakhir. Klik Sync Akun.',
+        createdAt: acc.last_synced_at || new Date(nowMs).toISOString(),
+        targetSection: 'accounts',
+      });
+    }
+  }
+
+  // 8. Failed Video Render Jobs
+  for (const job of failedRenders) {
+    const taskObj = Array.isArray(job.task) ? job.task[0] : job.task;
+    const title = taskObj?.title ?? 'Antrean Render Video';
+    items.push({
+      id: `render-fail-${job.id}`,
+      category: 'update',
+      severity: 'critical',
+      alarmCode: 'render_failed',
+      workspace: 'creative',
+      badgeLabel: 'Render Gagal',
+      title,
+      body: job.error_message || 'Proses render gagal. Periksa antrean render di AI Hub.',
+      createdAt: job.updated_at,
+      targetSection: 'ai',
+    });
+  }
+
+  // 9. Launch Blockers & Overdue/Due-Today Launch Tasks
   for (const b of launchBlockers) {
     items.push({
       id: `launch-blk-${b.id}`,
       category: 'task',
+      severity: 'critical',
+      alarmCode: 'blocked_task',
       workspace: 'launch',
       badgeLabel: 'Blocker Artikel',
       title: `Hambatan: ${b.blocker_type}`,
@@ -483,24 +730,49 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
   }
 
   for (const lt of launchTasks) {
-    items.push({
-      id: `launch-tsk-${lt.id}`,
-      category: 'task',
-      workspace: 'launch',
-      badgeLabel: lt.assignee_id === userId ? 'Tugas Artikel Saya' : 'Tugas Artikel',
-      title: lt.title,
-      body: `Status: ${lt.status}${lt.due_date ? ` · Target ${lt.due_date}` : ''}`,
-      createdAt: lt.updated_at || lt.created_at,
-      targetSection: 'tasks',
-      articleId: lt.project_id,
-    });
+    const due = lt.due_date ? lt.due_date.slice(0, 10) : '';
+    const isOverdue = Boolean(due && due < today);
+    const isDueToday = Boolean(due && due === today);
+    if (isOverdue) {
+      items.push({
+        id: `launch-overdue-${lt.id}-${today}`,
+        category: 'task',
+        severity: 'critical',
+        alarmCode: 'overdue_task',
+        dueDate: due,
+        workspace: 'launch',
+        badgeLabel: 'Tugas PATEN Telat',
+        title: lt.title,
+        body: `Target ${due} terlewat · Status: ${lt.status}`,
+        createdAt: lt.updated_at || lt.created_at,
+        targetSection: 'tasks',
+        articleId: lt.project_id,
+      });
+    } else if (isDueToday) {
+      items.push({
+        id: `launch-today-${lt.id}-${today}`,
+        category: 'task',
+        severity: 'warning',
+        alarmCode: 'due_today',
+        dueDate: due,
+        workspace: 'launch',
+        badgeLabel: 'Target Hari Ini',
+        title: lt.title,
+        body: `Target hari ini (${due}) · Status: ${lt.status}`,
+        createdAt: lt.updated_at || lt.created_at,
+        targetSection: 'tasks',
+        articleId: lt.project_id,
+      });
+    }
   }
 
-  // 8. Launch Approvals & Progress Updates
+  // 10. Launch Approvals & Progress Updates
   for (const app of launchApprovals) {
     items.push({
       id: `launch-app-${app.id}`,
       category: 'update',
+      severity: 'warning',
+      alarmCode: 'pending_approval',
       workspace: 'launch',
       badgeLabel: 'Approval Gate',
       title: `Menunggu Approval: ${app.approval_type}`,
@@ -516,6 +788,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
     items.push({
       id: `launch-upd-${upd.id}`,
       category: 'update',
+      severity: 'info',
       workspace: 'launch',
       badgeLabel: 'Update Artikel',
       title: `${authorNameOf(upd.author)} memperbarui progres`,
@@ -526,23 +799,26 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
     });
   }
 
-  items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const severityRank: Record<NotificationSeverity, number> = { critical: 0, warning: 1, info: 2 };
+  items.sort((a, b) => {
+    const sevDiff = severityRank[a.severity] - severityRank[b.severity];
+    if (sevDiff !== 0) return sevDiff;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
 
-  const validIdeas = creativeIdeas.filter(i => !isDemoText(i.title));
-  const activeCreativeTasks = validCreativeTasks.filter(t => t.status !== 'done');
+  const validIdeas = creativeIdeas.filter((i) => !isDemoText(i.title));
+  const activeCreativeTasks = validCreativeTasks.filter((t) => t.status !== 'done');
   const blockedOrOverdueCreative = activeCreativeTasks.filter(
-    t => t.status === 'blocked' || (t.due_on && t.due_on < today),
+    (t) => t.status === 'blocked' || (t.due_on && t.due_on < today),
   );
   const reviewOrApprovalCreative = activeCreativeTasks.filter(
-    t => t.status === 'review' || (t.status === 'ready' && t.approver_id && !t.approved_at),
+    (t) => t.status === 'review' || (t.status === 'ready' && t.approver_id && !t.approved_at),
   );
-  const scheduledCreative = activeCreativeTasks.filter(
-    t => Boolean(t.due_on || t.publish_on),
-  );
+  const scheduledCreative = activeCreativeTasks.filter((t) => Boolean(t.due_on || t.publish_on));
   const totalTaskComments = Object.values(taskDiscussions).reduce((a, b) => a + b, 0);
   const totalCampaignComments = Object.values(campaignDiscussions).reduce((a, b) => a + b, 0);
   const totalArticleComments = Object.values(articleDiscussions).reduce((a, b) => a + b, 0);
-  const nudgeCount = creativeEvents.filter(e => e.kind === 'nudge' && (!e.recipient_id || e.recipient_id === userId)).length;
+  const nudgeCount = creativeEvents.filter((e) => e.kind === 'nudge' && (!e.recipient_id || e.recipient_id === userId)).length;
 
   const creativeBadges: CreativeMenuBadges = {
     overview: blockedOrOverdueCreative.length + reviewOrApprovalCreative.length,
@@ -550,7 +826,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
     ideas: validIdeas.length,
     campaigns: totalCampaignComments,
     work: activeCreativeTasks.length,
-    studio: activeCreativeTasks.filter(t => t.status === 'todo' || t.status === 'doing' || t.status === 'review').length,
+    studio: activeCreativeTasks.filter((t) => t.status === 'todo' || t.status === 'doing' || t.status === 'review').length,
     decisions: reviewOrApprovalCreative.length,
     calendar: scheduledCreative.length,
     ads: validActivations.length,
@@ -564,7 +840,7 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
     implementation: launchUpdates.length,
     tasks: launchTasks.length + launchBlockers.length,
     approvals: launchApprovals.length,
-    calendar: launchTasks.filter(t => Boolean(t.due_date)).length,
+    calendar: launchTasks.filter((t) => Boolean(t.due_date)).length,
     articleDiscussions,
   };
 
@@ -579,11 +855,28 @@ export function useWorkspaceNotifications(userId?: string) {
   const uid = userId ?? 'anon';
   const [readIds, setReadIds] = useState<Set<string>>(() => getReadSet(uid));
   const [clearedAt, setClearedAt] = useState<string>(() => getClearedAt(uid));
+  const [snoozedMap, setSnoozedMap] = useState<Record<string, number>>(() => getSnoozedMap(uid));
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => getDismissedSet(uid));
+  const [alarmPrefs, setAlarmPrefs] = useState<AlarmPreferences>(() => getAlarmPrefs(uid));
+  const [clockTick, setClockTick] = useState(() => Date.now());
+  const [browserPermission, setBrowserPermission] = useState<NotificationPermission>(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'denied',
+  );
+  const hasSeededSessionRef = useRef(false);
 
   useEffect(() => {
     setReadIds(getReadSet(uid));
     setClearedAt(getClearedAt(uid));
+    setSnoozedMap(getSnoozedMap(uid));
+    setDismissedIds(getDismissedSet(uid));
+    setAlarmPrefs(getAlarmPrefs(uid));
   }, [uid]);
+
+  // Periodic 60s tick so expired snoozes automatically resurface
+  useEffect(() => {
+    const timer = setInterval(() => setClockTick(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const query = useQuery({
     queryKey: ['workspace-notifications', uid],
@@ -595,20 +888,30 @@ export function useWorkspaceNotifications(userId?: string) {
     refetchOnWindowFocus: false,
   });
 
+  const isSnoozed = useCallback(
+    (id: string) => {
+      const until = snoozedMap[id];
+      return Boolean(until && until > clockTick);
+    },
+    [snoozedMap, clockTick],
+  );
+
   const isUnread = useCallback(
     (item: NotificationItem) => {
+      if (dismissedIds.has(item.id) || isSnoozed(item.id)) return false;
       if (readIds.has(item.id)) return false;
+      if (item.severity === 'critical') return true;
       if (clearedAt && item.createdAt && new Date(item.createdAt).getTime() <= new Date(clearedAt).getTime()) {
         return false;
       }
       return true;
     },
-    [readIds, clearedAt],
+    [readIds, clearedAt, dismissedIds, isSnoozed],
   );
 
   const markAsRead = useCallback(
     (id: string) => {
-      setReadIds(prev => {
+      setReadIds((prev) => {
         const next = new Set(prev);
         next.add(id);
         saveReadSet(uid, next);
@@ -623,11 +926,9 @@ export function useWorkspaceNotifications(userId?: string) {
     setClearedAt(now);
     try {
       localStorage.setItem(`${LAST_CLEARED_AT_KEY}:${uid}`, now);
-    } catch {
-      /* ignore */
-    }
+    } catch { /* ignore */ }
     if (query.data?.items.length) {
-      setReadIds(prev => {
+      setReadIds((prev) => {
         const next = new Set(prev);
         for (const item of query.data!.items) next.add(item.id);
         saveReadSet(uid, next);
@@ -636,13 +937,79 @@ export function useWorkspaceNotifications(userId?: string) {
     }
   }, [uid, query.data]);
 
-  const allItems = useMemo(() => query.data?.items ?? [], [query.data]);
-  const unreadItems = useMemo(() => allItems.filter(isUnread), [allItems, isUnread]);
+  const snoozeItem = useCallback(
+    (id: string, durationMsOrUntilEpoch: number, isAbsoluteTimestamp = false) => {
+      const until = isAbsoluteTimestamp ? durationMsOrUntilEpoch : Date.now() + durationMsOrUntilEpoch;
+      setSnoozedMap((prev) => {
+        const next = { ...prev, [id]: until };
+        saveSnoozedMap(uid, next);
+        return next;
+      });
+    },
+    [uid],
+  );
+
+  const unsnoozeAll = useCallback(() => {
+    setSnoozedMap({});
+    saveSnoozedMap(uid, {});
+  }, [uid]);
+
+  const dismissItem = useCallback(
+    (id: string) => {
+      setDismissedIds((prev) => {
+        const next = new Set(prev);
+        next.add(id);
+        saveDismissedSet(uid, next);
+        return next;
+      });
+    },
+    [uid],
+  );
+
+  const updateAlarmPrefs = useCallback(
+    (patch: Partial<AlarmPreferences>) => {
+      setAlarmPrefs((prev) => {
+        const next = { ...prev, ...patch };
+        saveAlarmPrefs(uid, next);
+        return next;
+      });
+    },
+    [uid],
+  );
+
+  const requestBrowserPermission = useCallback(async () => {
+    if (typeof Notification === 'undefined') return 'denied' as NotificationPermission;
+    const perm = await Notification.requestPermission();
+    setBrowserPermission(perm);
+    if (perm === 'granted') {
+      updateAlarmPrefs({ browserPushEnabled: true });
+    }
+    return perm;
+  }, [updateAlarmPrefs]);
+
+  const testAlarmSound = useCallback(() => {
+    playAlarmChime('critical');
+  }, []);
+
+  const rawItems = useMemo(() => query.data?.items ?? [], [query.data]);
+  const visibleItems = useMemo(
+    () => rawItems.filter((i) => !dismissedIds.has(i.id) && !isSnoozed(i.id)),
+    [rawItems, dismissedIds, isSnoozed],
+  );
+  const activeAlarms = useMemo(
+    () => visibleItems.filter((i) => i.severity === 'critical' || i.severity === 'warning'),
+    [visibleItems],
+  );
+  const snoozedAlarms = useMemo(
+    () => rawItems.filter((i) => (i.severity === 'critical' || i.severity === 'warning') && !dismissedIds.has(i.id) && isSnoozed(i.id)),
+    [rawItems, dismissedIds, isSnoozed],
+  );
+  const unreadItems = useMemo(() => visibleItems.filter(isUnread), [visibleItems, isUnread]);
 
   const countsByCategory = useMemo(() => {
-    const discussion = unreadItems.filter(i => i.category === 'discussion').length;
-    const task = unreadItems.filter(i => i.category === 'task').length;
-    const update = unreadItems.filter(i => i.category === 'update').length;
+    const discussion = unreadItems.filter((i) => i.category === 'discussion').length;
+    const task = unreadItems.filter((i) => i.category === 'task').length;
+    const update = unreadItems.filter((i) => i.category === 'update').length;
     return {
       all: unreadItems.length,
       discussion,
@@ -651,15 +1018,84 @@ export function useWorkspaceNotifications(userId?: string) {
     };
   }, [unreadItems]);
 
+  const countsBySeverity = useMemo(() => {
+    const critical = activeAlarms.filter((i) => i.severity === 'critical').length;
+    const warning = activeAlarms.filter((i) => i.severity === 'warning').length;
+    return {
+      critical,
+      warning,
+      totalAlarms: critical + warning,
+    };
+  }, [activeAlarms]);
+
+  // Announce newly detected urgent alarms (never spam on initial page load)
+  useEffect(() => {
+    if (!userId || !query.isSuccess) return;
+    const sessionKey = `${ANNOUNCED_SESSION_KEY}:${uid}`;
+    let announced = new Set<string>();
+    try {
+      const saved = sessionStorage.getItem(sessionKey);
+      if (saved) announced = new Set(JSON.parse(saved) as string[]);
+    } catch { /* ignore */ }
+
+    const qualifying = activeAlarms.filter((item) =>
+      alarmPrefs.minSeverity === 'critical' ? item.severity === 'critical' : true,
+    );
+
+    if (!hasSeededSessionRef.current) {
+      hasSeededSessionRef.current = true;
+      for (const item of qualifying) announced.add(item.id);
+      try {
+        sessionStorage.setItem(sessionKey, JSON.stringify(Array.from(announced).slice(-200)));
+      } catch { /* ignore */ }
+      return;
+    }
+
+    const fresh = qualifying.filter((item) => !announced.has(item.id));
+    if (fresh.length === 0) return;
+
+    for (const item of fresh) announced.add(item.id);
+    try {
+      sessionStorage.setItem(sessionKey, JSON.stringify(Array.from(announced).slice(-200)));
+    } catch { /* ignore */ }
+
+    if (alarmPrefs.quietHoursEnabled && isQuietHoursWib()) return;
+
+    const topSeverity = fresh.some((i) => i.severity === 'critical') ? 'critical' : 'warning';
+    if (alarmPrefs.soundEnabled) {
+      playAlarmChime(topSeverity);
+    }
+    if (alarmPrefs.browserPushEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      const lead = fresh[0];
+      try {
+        new Notification(`MIX-PRO · ${lead.badgeLabel}`, {
+          body: fresh.length > 1 ? `${lead.title} (+${fresh.length - 1} alarm lain)` : `${lead.title} — ${lead.body}`,
+          tag: lead.id,
+        });
+      } catch { /* ignore */ }
+    }
+  }, [activeAlarms, alarmPrefs, query.isSuccess, uid, userId]);
+
   return {
-    items: allItems,
+    items: visibleItems,
     unreadItems,
+    activeAlarms,
+    snoozedAlarms,
     countsByCategory,
+    countsBySeverity,
     creativeBadges: query.data?.creativeBadges,
     launchBadges: query.data?.launchBadges,
     isUnread,
     markAsRead,
     markAllAsRead,
+    snoozeItem,
+    unsnoozeAll,
+    dismissItem,
+    alarmPrefs,
+    updateAlarmPrefs,
+    browserPermission,
+    requestBrowserPermission,
+    testAlarmSound,
     isLoading: query.isPending,
     refetch: query.refetch,
   };

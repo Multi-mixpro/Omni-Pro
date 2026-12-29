@@ -94,16 +94,23 @@ export const TasksView: React.FC<TasksViewProps> = ({
     });
   };
 
+  const activeTaskArticleId = articles.some((a) => a.id === taskArticleId)
+    ? taskArticleId
+    : (articles[0]?.id ?? '');
+  const activeBlockerArticleId = articles.some((a) => a.id === blockerArticleId)
+    ? blockerArticleId
+    : (articles[0]?.id ?? '');
+
   const handleSaveNewTask = () => {
-    if (!taskTitle || !onCreateTask) return;
-    const article = articles.find((item) => item.id === taskArticleId);
+    if (!taskTitle.trim() || !onCreateTask) return;
+    const article = articles.find((item) => item.id === activeTaskArticleId) ?? articles[0];
     if (!article) return;
     onCreateTask({
       id: crypto.randomUUID(),
       articleId: article.id,
       articleCode: article.code,
       articleTitle: article.name,
-      title: taskTitle,
+      title: taskTitle.trim(),
       stage: article.stage,
       picId: currentUserId,
       picName: taskPic,
@@ -117,7 +124,7 @@ export const TasksView: React.FC<TasksViewProps> = ({
 
   const handleSaveNewBlocker = () => {
     if (!blkTitle.trim() || !blkDesc.trim() || !onCreateBlocker) return;
-    const article = articles.find((item) => item.id === blockerArticleId);
+    const article = articles.find((item) => item.id === activeBlockerArticleId) ?? articles[0];
     if (!article) return;
     onCreateBlocker({
       id: crypto.randomUUID(),

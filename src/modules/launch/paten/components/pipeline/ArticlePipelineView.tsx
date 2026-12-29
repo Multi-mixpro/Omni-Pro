@@ -602,25 +602,41 @@ export const ArticlePipelineView: React.FC<ArticlePipelineViewProps> = ({
                         <span className="font-bold text-slate-900">{formatIDR(art.calculatedHPP)}</span>
                       </div>
 
-                      <div className="pt-2 border-t border-slate-100 grid grid-cols-3 gap-1 text-[10px] font-bold text-center">
+                      <div className="pt-2 border-t border-slate-100 flex items-center gap-1 text-[10px] font-bold text-center">
                         <button
                           onClick={() => onOpenArticle(art.id, 'brief')}
-                          className="py-1 rounded-lg bg-slate-100 text-slate-700 hover:text-[#087E79]"
+                          className="flex-1 py-1 rounded-lg bg-slate-100 text-slate-700 hover:text-[#087E79]"
                         >
                           Brief
                         </button>
                         <button
                           onClick={() => onOpenArticle(art.id, 'detail')}
-                          className="py-1 rounded-lg bg-slate-100 text-slate-700 hover:text-[#087E79]"
+                          className="flex-1 py-1 rounded-lg bg-slate-100 text-slate-700 hover:text-[#087E79]"
                         >
                           Detail
                         </button>
                         <button
                           onClick={() => onOpenArticle(art.id, 'workspace')}
-                          className="py-1 rounded-lg bg-[#087E79] text-white font-extrabold"
+                          className="flex-1 py-1 rounded-lg bg-[#087E79] text-white font-extrabold"
                         >
                           Work
                         </button>
+                        {onEditArticle && (
+                          <button
+                            type="button"
+                            onClick={() => onEditArticle(art.id)}
+                            title="Edit artikel"
+                            className="p-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-amber-500 hover:text-white"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                        )}
+                        {onDeleteArticle && (
+                          <ConfirmDeleteButton
+                            label={`Hapus artikel ${art.name}`}
+                            onConfirm={() => onDeleteArticle(art.id)}
+                          />
+                        )}
                       </div>
                     </div>
                   ))}

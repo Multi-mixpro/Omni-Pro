@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  extractInstagramWebProfileInfo,
   extractMediaId,
   extractPublicProfileFromHtml,
   extractYouTubeChannelRef,
@@ -89,6 +90,63 @@ describe('socialSync pure helpers', () => {
       avatarUrl: 'https://cdn.example.net/avatar.jpg',
       displayName: 'Bakso Ujo Bogor',
       followers: 18400,
+    });
+  });
+
+  it('extracts Instagram web_profile_info JSON and rejects Instagram login walls', () => {
+    const parsed = extractInstagramWebProfileInfo({
+      data: {
+        user: {
+          id: '178414001',
+          username: 'baksoujo__',
+          full_name: 'Bakso Ujo Bogor',
+          biography: 'Bakso Urat Asli Bogor',
+          profile_pic_url_hd: 'https://scontent.cdninstagram.com/pic.jpg',
+          edge_followed_by: { count: 9420 },
+          edge_owner_to_timeline_media: {
+            count: 85,
+            edges: [
+              {
+                node: {
+                  id: '9911',
+                  shortcode: 'DgoqZBvBy04',
+                  thumbnail_src: 'https://scontent.cdninstagram.com/thumb.jpg',
+                  taken_at_timestamp: 1735400000,
+                  video_view_count: 15200,
+                  edge_liked_by: { count: 780 },
+                  edge_media_to_comment: { count: 42 },
+                  edge_media_to_caption: { edges: [{ node: { text: 'Promo Bakso Ujo!\nDetail di bio' } }] },
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    expect(parsed).toMatchObject({
+      avatarUrl: 'https://scontent.cdninstagram.com/pic.jpg',
+      displayName: 'Bakso Ujo Bogor',
+      followers: 9420,
+      resolvedExternalId: '178414001',
+      mediaCount: 85,
+    });
+    expect(parsed?.posts).toHaveLength(1);
+    expect(parsed?.posts[0]).toMatchObject({
+      published_url: 'https://www.instagram.com/p/DgoqZBvBy04/',
+      views: 15200,
+      likes: 780,
+    });
+
+    const loginWallHtml = `<html><head>
+      <meta property="og:title" content="Login • Instagram" />
+      <meta property="og:image" content="https://static.cdninstagram.com/rsrc.php/v3/yt/r/logo.png" />
+    </head><body><a href="/accounts/login/">Login</a></body></html>`;
+    expect(extractPublicProfileFromHtml('instagram', loginWallHtml)).toEqual({
+      avatarUrl: '',
+      displayName: '',
+      followers: null,
+      channelId: null,
+      bio: '',
     });
   });
 });

@@ -893,8 +893,32 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                   </div>
 
                   <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-100 text-slate-600">
-                    <span className="capitalize text-slate-500">Kelompok: {mat.group.replace('_', ' ')}</span>
-                    <span className="font-bold">MOQ: {mat.moq} {mat.stockUnit}</span>
+                    <span className="capitalize text-slate-500">Kelompok: {mat.group.replace('_', ' ')} · MOQ {mat.moq} {mat.stockUnit}</span>
+                    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenMaterialDetail(mat, 'edit')}
+                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-amber-500 hover:text-white text-slate-600"
+                        title="Edit Material"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteConfirmItem({
+                            id: mat.id,
+                            type: 'material',
+                            name: mat.name,
+                            code: mat.code,
+                          })
+                        }
+                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-600 hover:text-white text-slate-600"
+                        title="Hapus Material"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))
@@ -1011,6 +1035,57 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
               </tbody>
             </table>
           </div>
+
+          {/* Mobile Card-List View for Suppliers */}
+          <div className="block md:hidden divide-y divide-slate-100">
+            {filteredSuppliers.length === 0 ? (
+              <div className="p-6 text-center text-slate-400 font-medium text-xs">
+                Tidak ada supplier yang sesuai dengan pencarian.
+              </div>
+            ) : (
+              filteredSuppliers.map((sup) => (
+                <div
+                  key={sup.id}
+                  onClick={() => handleOpenSupplierDetail(sup, 'view')}
+                  className="p-3.5 hover:bg-slate-50 cursor-pointer space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[10px] font-bold text-[#087E79] bg-teal-100 px-1.5 py-0.5 rounded">
+                        {sup.code}
+                      </span>
+                      <h3 className="font-extrabold text-xs text-slate-900 mt-1">{sup.name}</h3>
+                      <p className="text-[11px] text-slate-500 truncate">{sup.address || '—'}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSupplierDetail(sup, 'edit')}
+                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-amber-500 hover:text-white text-slate-600"
+                        title="Edit Supplier"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteConfirmItem({ id: sup.id, type: 'supplier', name: sup.name, code: sup.code })
+                        }
+                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-600 hover:text-white text-slate-600"
+                        title="Hapus Supplier"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 border-t border-slate-100 pt-1.5">
+                    <span>{sup.picName || 'PIC —'} · {sup.picContact || '—'}</span>
+                    <span className="font-semibold text-teal-700">{sup.paymentTerms || '—'}</span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
@@ -1100,6 +1175,57 @@ export const MasterDataView: React.FC<MasterDataViewProps> = ({
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* Mobile Card-List View for Services */}
+          <div className="block md:hidden divide-y divide-slate-100">
+            {filteredServices.length === 0 ? (
+              <div className="p-6 text-center text-slate-400 font-medium text-xs">
+                Tidak ada service/CMT yang sesuai dengan pencarian.
+              </div>
+            ) : (
+              filteredServices.map((srv) => (
+                <div
+                  key={srv.id}
+                  onClick={() => handleOpenServiceDetail(srv, 'view')}
+                  className="p-3.5 hover:bg-slate-50 cursor-pointer space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[10px] font-bold text-[#087E79] bg-teal-100 px-1.5 py-0.5 rounded">
+                        {srv.code}
+                      </span>
+                      <h3 className="font-extrabold text-xs text-slate-900 mt-1">{srv.name}</h3>
+                      <p className="text-[11px] text-slate-500">{srv.category}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenServiceDetail(srv, 'edit')}
+                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-amber-500 hover:text-white text-slate-600"
+                        title="Edit Service"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteConfirmItem({ id: srv.id, type: 'service', name: srv.name, code: srv.code })
+                        }
+                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-600 hover:text-white text-slate-600"
+                        title="Hapus Service"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] border-t border-slate-100 pt-1.5">
+                    <span className="text-slate-500 capitalize">{srv.calculationMethod.replace('_', ' ')}</span>
+                    <span className="font-mono font-extrabold text-[#087E79]">{formatIDR(srv.defaultRate)} / {srv.unitLabel}</span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}

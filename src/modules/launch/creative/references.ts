@@ -74,10 +74,11 @@ export function directThumbnail(value: string | null | undefined): string | null
   return null;
 }
 
-export type IdeaGrouping = 'status' | 'platform' | 'unit' | 'source' | 'none';
+export type IdeaGrouping = 'status' | 'theme' | 'platform' | 'unit' | 'source' | 'none';
 
 export const ideaGroupings: Record<IdeaGrouping, string> = {
   status: 'Status antrean',
+  theme: 'Tema / Gaya Video',
   platform: 'Platform',
   unit: 'Unit bisnis',
   source: 'Sumber referensi',
@@ -88,6 +89,7 @@ export type GroupableIdea = {
   platform: string;
   queue_state: string;
   business_unit_id?: string | null;
+  content_theme?: string | null;
   reference_urls?: string[] | null;
   task?: unknown;
 };
@@ -121,6 +123,9 @@ export function groupIdeas<T extends GroupableIdea>(
     if (grouping === 'status') {
       key = ideaStatusKey(idea);
       label = STATUS_LABELS[key] ?? key;
+    } else if (grouping === 'theme') {
+      label = idea.content_theme?.trim() || 'Tanpa tema';
+      key = label.toLowerCase();
     } else if (grouping === 'platform') {
       key = idea.platform;
       label = labels.platform(idea.platform);

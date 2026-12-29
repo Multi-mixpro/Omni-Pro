@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { unitSectors, useWorkspaceUnits } from '../data/businessWorkspace';
+import { useContentThemes } from './contentThemeRepository';
 import {
   CopyRichTextContent,
   CopyRichTextEditor,
@@ -148,7 +149,8 @@ export function TaskForm({ task, sourceIdea, initialPreset, campaignId, campaign
   const [status, setStatus] = useState(task?.status ?? 'todo');
   const [selectedCampaign, setSelectedCampaign] = useState(task ? task.campaign_id ?? '' : campaignId ?? '');
   const [platform, setPlatform] = useState<Task['platform']>(task?.platform ?? sourceIdea?.platform ?? initialPreset?.platform ?? 'internal');
-  const [outputType, setOutputType] = useState<Task['output_type']>(task?.output_type ?? initialPreset?.output_type ?? 'video');
+  const [outputType, setOutputType] = useState<Task['output_type']>(task ? (task.output_type ?? 'video') : (initialPreset?.output_type ?? 'video'));
+  const [contentTheme, setContentTheme] = useState(task?.content_theme ?? sourceIdea?.content_theme ?? '');
   const [routineMode, setRoutineMode] = useState<NonNullable<Task['routine_mode']>>(task?.routine_mode ?? initialPreset?.routine_mode ?? 'once');
   const [routineCategory, setRoutineCategory] = useState<NonNullable<Task['routine_category']>>(task?.routine_category ?? initialPreset?.routine_category ?? 'customer_order');
   const [routineTrigger, setRoutineTrigger] = useState(task?.routine_trigger ?? initialPreset?.routine_trigger ?? '');
@@ -165,6 +167,8 @@ export function TaskForm({ task, sourceIdea, initialPreset, campaignId, campaign
   const [viewingScript, setViewingScript] = useState<CopyTemplate | null>(null);
   const templates = useQuery({ queryKey: ['creative-copy-library', defaultUnit ?? 'all'], queryFn: ({ signal }) => copyTemplates(signal, defaultUnit ?? 'all') });
   const ideaLibrary = useQuery({ queryKey: ['creative-idea-bank-picker', defaultUnit ?? 'all'], queryFn: ({ signal }) => ideas(0, false, '', signal, defaultUnit ?? 'all') });
+  const themesQuery = useContentThemes(task?.business_unit_id ?? sourceIdea?.business_unit_id ?? defaultUnit ?? 'all');
+  const contentThemes = themesQuery.data ?? [];
   const selectedTemplate = templates.data?.find(t => t.id === selectedTemplateId);
   const selectedIdea = ideaLibrary.data?.find(item => item.id === selectedIdeaId) ?? (sourceIdea?.id === selectedIdeaId ? sourceIdea : undefined);
 
@@ -231,6 +235,7 @@ export function TaskForm({ task, sourceIdea, initialPreset, campaignId, campaign
         additional_platforms: platform === 'internal' ? [] : extraPlatforms.filter(choice => choice !== platform),
         copy_template_id: value(data, 'copyTemplate') || null,
         output_type: outputType,
+        content_theme: contentTheme.trim(),
         routine_mode: routineMode,
         routine_category: routineMode !== 'once' ? routineCategory : undefined,
         routine_trigger: routineMode !== 'once' ? routineTrigger.trim() : undefined,
@@ -629,6 +634,17 @@ export function TaskForm({ task, sourceIdea, initialPreset, campaignId, campaign
           </select>
         </Label>
       </div>
+      <Label title="Tema / Gaya Video (bisa beda per konten)">
+        <select name="contentTheme" className={field} value={contentTheme} onChange={e => setContentTheme(e.target.value)}>
+          <option value="">Tanpa tema khusus</option>
+          {contentTheme && !contentThemes.some(t => t.name === contentTheme) && (
+            <option value={contentTheme}>{contentTheme}</option>
+          )}
+          {contentThemes.map(t => (
+            <option key={t.id} value={t.name}>{t.name}</option>
+          ))}
+        </select>
+      </Label>
       <Label title="Format"><input name="format" className={field} maxLength={80} placeholder="Contoh: Reels 30 detik / Thread edukasi" value={formatText} onChange={e => setFormatText(e.target.value)} /></Label>
 
       <div className="space-y-2">
@@ -667,6 +683,7 @@ export function IdeaForm({ idea, defaultUnit, initialTemplate, onCancel, onSaved
   const [selectedPlatforms, setSelectedPlatforms] = useState<Idea['platform'][]>(
     idea ? [idea.platform, ...new Set(idea.additional_platforms ?? [])] : initialTemplate?.platform ? [initialTemplate.platform] : ['internal'],
   );
+  const [contentTheme, setContentTheme] = useState(idea?.content_theme ?? '');
   const [attachedScriptId, setAttachedScriptId] = useState<string>(() => idea ? getIdeaAttachedScript(idea.id) : initialTemplate?.id ?? '');
   const [briefText, setBriefText] = useState<string>(() => {
     if (idea?.brief) return idea.brief;
@@ -678,6 +695,8 @@ export function IdeaForm({ idea, defaultUnit, initialTemplate, onCancel, onSaved
     queryKey: ['creative-copy-library', defaultUnit ?? 'all'],
     queryFn: ({ signal }) => copyTemplates(signal, defaultUnit ?? 'all'),
   });
+  const themesQuery = useContentThemes(idea?.business_unit_id ?? defaultUnit ?? 'all');
+  const contentThemes = themesQuery.data ?? [];
   const selectedScript = templates.data?.find(tpl => tpl.id === attachedScriptId);
 
   function togglePlatform(platform: Idea['platform'], checked: boolean) {
@@ -709,6 +728,7 @@ export function IdeaForm({ idea, defaultUnit, initialTemplate, onCancel, onSaved
       }
       const savedId = await saveIdea({
         title: value(data, 'title'), brief, platform, additional_platforms: additionalPlatforms,
+        content_theme: contentTheme.trim(),
         reference_urls: [...new Set(references)], prioritized: data.has('prioritized'), queue_state: queue,
         business_unit_id: value(data, 'businessUnit') || null,
       }, idea);
@@ -728,6 +748,17 @@ export function IdeaForm({ idea, defaultUnit, initialTemplate, onCancel, onSaved
       </div>
     </fieldset>
     <Label title="Antrean ide"><select name="queue" className={field} defaultValue={idea?.queue_state ?? (initialTemplate ? 'ready' : 'candidate')}><Options values={ideaQueues} /></select></Label>
+    <Label title="Tema / Gaya Video (kategori konten)">
+      <select name="contentTheme" className={field} value={contentTheme} onChange={event => setContentTheme(event.target.value)}>
+        <option value="">Tanpa tema khusus</option>
+        {contentTheme && !contentThemes.some(t => t.name === contentTheme) && (
+          <option value={contentTheme}>{contentTheme}</option>
+        )}
+        {contentThemes.map(t => (
+          <option key={t.id} value={t.name}>{t.name}</option>
+        ))}
+      </select>
+    </Label>
     <div className="space-y-2.5 sm:col-span-2 rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3.5 text-sm dark:border-indigo-500/20 dark:bg-indigo-500/5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor="idea-copy-template" className="font-bold text-slate-800 dark:text-slate-100">

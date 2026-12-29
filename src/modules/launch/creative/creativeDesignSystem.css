@@ -4,8 +4,9 @@
    zero :nth-child stagger animations, single token source of truth.
    ========================================================================== */
 
-/* Sembunyikan floating theme switcher duplikat saat berada di Creative Hub */
-body:has(.creative-shell) .workspace-theme-control {
+/* Sembunyikan floating theme switcher duplikat saat berada di Creative Hub atau PATEN */
+body:has(.creative-shell) .workspace-theme-control,
+body:has(.paten-shell) .workspace-theme-control {
   display: none;
 }
 
@@ -105,9 +106,19 @@ body:has(.creative-shell) .workspace-theme-control {
   position: sticky;
   top: 0;
   z-index: 30;
-  min-height: 52px;
   background: var(--ch-surface);
   border-bottom: 1px solid var(--ch-border);
+}
+
+.ch-mobile-nav {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 35;
+  background: var(--ch-surface);
+  border-top: 1px solid var(--ch-border);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .ch-nav-item {

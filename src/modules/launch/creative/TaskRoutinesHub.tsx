@@ -5,9 +5,10 @@ import { PlatformIcon } from './AccountIdentity';
 import { button, errorText, field, Options, primary, type TaskPresetSeed } from './CreativeForms';
 import {
   advanceTask, platforms, priorities, recordRoutineExecution, removeTask,
-  saveTask, taskRoutineModes, tasks, taskStatuses, workstreams,
+  routineTasks, saveTask, taskRoutineModes, taskStatuses, workstreams,
   type Task,
 } from './repository';
+import { jakartaToday } from './schedule';
 
 type HubTab = 'all' | 'pending_today' | 'done_today' | 'optimization' | 'social_text';
 type QuickFrequency = 'daily' | 'weekly' | 'once';
@@ -46,6 +47,7 @@ export function TaskRoutinesHub({
   unit,
   campaignId,
   canEdit,
+  canRemove,
   unitName,
   person,
   onOpen,
@@ -55,6 +57,7 @@ export function TaskRoutinesHub({
   unit: string;
   campaignId: string | 'all' | null;
   canEdit: boolean;
+  canRemove?: boolean;
   unitName: (id: string | null | undefined) => string;
   person: (id: string | null) => string;
   onOpen: (id: string) => void;
@@ -82,19 +85,14 @@ export function TaskRoutinesHub({
     });
   };
 
+  const todayIso = useMemo(() => jakartaToday(), []);
   const todayStamp = useMemo(() => new Date().toLocaleDateString('id-ID'), []);
+  const isDoneToday = (task: Task) =>
+    Boolean(task.routine_last_date === todayIso || task.routine_last_note?.includes(todayStamp));
 
   const listQuery = useQuery({
-    queryKey: ['creative', 'routines-hub', unit, campaignId, platformFilter, statusFilter],
-    queryFn: ({ signal }) => tasks(
-      campaignId,
-      { platform: platformFilter, status: statusFilter, assignee: '', workstream: '', order: 'due_on' },
-      0,
-      signal,
-      'all',
-      '',
-      unit,
-    ),
+    queryKey: ['creative', 'routines-hub', unit, campaignId],
+    queryFn: ({ signal }) => routineTasks(campaignId, unit, signal),
   });
 
   const invalidateAll = async () => {
@@ -177,8 +175,13 @@ export function TaskRoutinesHub({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allRelevant.filter(task => {
+      if (platformFilter) {
+        const matchPlatform = task.platform === platformFilter || task.additional_platforms?.includes(platformFilter as Task['platform']);
+        if (!matchPlatform) return false;
+      }
+      if (statusFilter && task.status !== statusFilter) return false;
       const isRecurring = Boolean(task.routine_mode && task.routine_mode !== 'once');
-      const doneToday = Boolean(task.routine_last_note?.includes(todayStamp));
+      const doneToday = isDoneToday(task);
       if (tab === 'pending_today' && (!isRecurring || doneToday)) return false;
       if (tab === 'done_today' && (!isRecurring || !doneToday)) return false;
       if (tab === 'optimization' && isRecurring) return false;
@@ -188,11 +191,11 @@ export function TaskRoutinesHub({
       const haystack = `${task.title} ${task.brief} ${task.deliverable} ${task.format} ${allPlatformNames}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [allRelevant, search, tab, todayStamp]);
+  }, [allRelevant, search, tab, platformFilter, statusFilter, todayIso, todayStamp]);
 
   const counts = useMemo(() => {
     const dailyItems = allRelevant.filter(t => t.routine_mode && t.routine_mode !== 'once');
-    const doneToday = dailyItems.filter(t => t.routine_last_note?.includes(todayStamp)).length;
+    const doneToday = dailyItems.filter(isDoneToday).length;
     return {
       total: allRelevant.length,
       daily: dailyItems.length,
@@ -201,7 +204,7 @@ export function TaskRoutinesHub({
       optimization: allRelevant.filter(t => !t.routine_mode || t.routine_mode === 'once').length,
       socialText: allRelevant.filter(t => t.platform === 'threads' || t.platform === 'x' || t.additional_platforms?.includes('threads') || t.additional_platforms?.includes('x')).length,
     };
-  }, [allRelevant, todayStamp]);
+  }, [allRelevant, todayIso, todayStamp]);
 
   const handleQuickSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -402,7 +405,7 @@ export function TaskRoutinesHub({
             const checklistTotal = task.checklist?.length ?? 0;
             const step = nextRoutineStep[task.status];
             const isRecurring = Boolean(task.routine_mode && task.routine_mode !== 'once');
-            const doneToday = Boolean(task.routine_last_note?.includes(todayStamp));
+            const doneToday = isDoneToday(task);
 
             return (
               <article
@@ -507,7 +510,7 @@ export function TaskRoutinesHub({
                       </button>
                     )}
                   </div>
-                  {canEdit && (
+                  {(canRemove ?? canEdit) && (
                     <button
                       type="button"
                       aria-label={`Hapus ${task.title}`}

@@ -164,58 +164,22 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
     editArticle?.sizeSet?.length ? [...editArticle.sizeSet] : [...ALL_SIZES],
   );
 
-  // Known obsolete dummy preset color names to filter out
-  const OBSOLETE_DUMMY_COLOR_NAMES = useMemo(
-    () => [
-      'obsidian black',
-      'midnight navy',
-      'off-white natural',
-      'sage green',
-      'steel grey',
-      'terracotta rust',
-      'dark charcoal',
-      'olive army',
-      'muted beige / khaki',
-      'burgundy crimson',
-    ],
-    [],
-  );
-
-  // Selected Color Variants from Registered Materials (Starts 100% CLEAN/EMPTY for new articles)
+  // Selected Color Variants from Registered Materials (preserves all existing colorways on edit)
   const [selectedColorways, setSelectedColorways] = useState<
     Array<{ id: string; code: string; name: string; hex: string; secondaryHex?: string; comboPartsNote?: string; materialSource?: string }>
   >(() => {
     if (editArticle?.colorways?.length) {
-      const validSelected = editArticle.colorways
-        .filter(
-          (col) =>
-            !OBSOLETE_DUMMY_COLOR_NAMES.includes(col.name.trim().toLowerCase()) &&
-            col.name.trim().toLowerCase() !== 'black solid wp',
-        )
-        .map((col) => ({
-          id: col.id,
-          code: col.code,
-          name: col.name,
-          hex: col.hex,
-          secondaryHex: col.secondaryHex,
-          comboPartsNote: col.comboPartsNote,
-        }));
-
-      if (validSelected.length > 0) return validSelected;
+      return editArticle.colorways.map((col) => ({
+        id: col.id,
+        code: col.code,
+        name: col.name,
+        hex: col.hex,
+        secondaryHex: col.secondaryHex,
+        comboPartsNote: col.comboPartsNote,
+      }));
     }
     return [];
   });
-
-  // Auto-purge any obsolete dummy colorways when modal is opened or editArticle changes
-  useEffect(() => {
-    setSelectedColorways((prev) => {
-      return prev.filter(
-        (col) =>
-          !OBSOLETE_DUMMY_COLOR_NAMES.includes(col.name.trim().toLowerCase()) &&
-          col.name.trim().toLowerCase() !== 'black solid wp',
-      );
-    });
-  }, [editArticle, OBSOLETE_DUMMY_COLOR_NAMES]);
 
   // Custom Hex Overrides map (colorName -> customHex)
   const [customHexOverrides, setCustomHexOverrides] = useState<Record<string, string>>({});
@@ -526,13 +490,23 @@ export const QuickCreateModal: React.FC<QuickCreateModalProps> = ({
       isSampleColor: idx === 0,
     }));
     const sizeList = selectedSizes.length > 0 ? selectedSizes : ['S', 'M', 'L', 'XL'];
-    const referenceList = validLinks.map((url, idx) => ({
-      id: `ref-${idx}`,
-      title: `Referensi Brief #${idx + 1}`,
-      url,
-      type: 'link' as const,
-      label: 'detail' as const,
-    }));
+    const existingRefs = editArticle?.references ?? [];
+    const preservedNonLinks = existingRefs.filter((r) => r.type !== 'link');
+    const existingLinksByUrl = new Map(
+      existingRefs.filter((r) => r.type === 'link' && r.url).map((r) => [r.url!.trim(), r]),
+    );
+    const linkReferences = validLinks.map((url, idx) => {
+      const prev = existingLinksByUrl.get(url.trim());
+      if (prev) return prev;
+      return {
+        id: `ref-${idx}`,
+        title: `Referensi Brief #${idx + 1}`,
+        url,
+        type: 'link' as const,
+        label: 'detail' as const,
+      };
+    });
+    const referenceList = [...preservedNonLinks, ...linkReferences];
 
     // MODE EDIT: gabungkan hanya field yang dikelola form ini.
     // Data dari lembar kerja lain (BOM, size chart, batch, HPP, dll.) dipertahankan.

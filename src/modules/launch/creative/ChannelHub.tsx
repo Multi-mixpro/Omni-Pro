@@ -1,10 +1,12 @@
-import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2 } from 'lucide-react';
 import { button, Editor, errorText, field, Label, Options, People, primary } from './CreativeForms';
 import { PAGE_SIZE, type Campaign, type TeamMember } from './repository';
-import { channelActivations, channelPlatforms, channelStatus, createActivationFollowup, decisions, metrics, saveActivation, type Activation, type ActivationDraft, type ChannelSummary } from './channelRepository';
+import { channelActivations, channelPlatforms, channelStatus, createActivationFollowup, decisions, deleteActivation, metrics, saveActivation, type Activation, type ActivationDraft, type ChannelSummary } from './channelRepository';
 import { accounts } from './commandRepository';
 import { CreativePager } from './CreativeAccounts';
+import { SlideOverDrawer } from './ui/SlideOverDrawer';
 
 const panel = 'sa-surface p-4 sm:p-5';
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
@@ -94,38 +96,80 @@ export function ChannelHub({ userId, unit, scope, today, canEdit, campaigns, mem
   const [editor, setEditor] = useState<Activation | 'new' | null>(null);
   const [followup, setFollowup] = useState<Activation | null>(null);
   const [notice, setNotice] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+
+  useEffect(() => {
+    setReview(initialReview);
+  }, [initialReview]);
+
+  useEffect(() => {
+    setActivation(initialActivation);
+  }, [initialActivation]);
+
   const query = useQuery({
     queryKey: ['creative', userId, 'activations', unit, scope, page, platform, review, today, activation],
     queryFn: ({ signal }) => channelActivations(unit, scope, page, platform, review, today, signal, undefined, activation),
   });
+
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => deleteActivation(id),
+    onSuccess: () => {
+      setDeleteError('');
+      setNotice('Aktivasi kanal berhasil dihapus.');
+      void client.invalidateQueries({ queryKey: ['creative', userId, 'activations'] });
+      void client.invalidateQueries({ queryKey: ['creative', userId, 'channel-summary'] });
+      void client.invalidateQueries({ queryKey: ['creative', userId, 'calendar'] });
+    },
+    onError: (e) => setDeleteError(errorText(e)),
+  });
+
   const openEditor = (item: Activation | 'new') => {
-    setEditor(item); setNotice('');
-    document.getElementById('channel-hub')?.scrollIntoView({ block: 'start' });
+    setEditor(item);
+    setNotice('');
+    setDeleteError('');
   };
   return <section id="channel-hub" className="space-y-4" aria-label="Iklan dan evaluasi">
     <div className={panel + ' flex flex-wrap items-start justify-between gap-3'}>
-      <div><h2 className="text-lg font-bold">Iklan &amp; Evaluasi Kanal</h2><p className="text-sm text-slate-600">Pantau marketplace, sosial media, dan kanal lain. Angka diisi manual dari laporan platform.</p></div>
+      <div><h2 className="text-lg font-bold">Iklan &amp; Evaluasi Kanal</h2><p className="text-sm text-slate-600 dark:text-slate-400">Pantau marketplace, sosial media, dan kanal lain. Angka diisi manual dari laporan platform.</p></div>
       {canEdit && <button className={primary} disabled={!campaigns.some(campaign => campaign.status !== 'archived')} onClick={() => openEditor('new')}>Tambah aktivasi</button>}
-      {canEdit && !campaigns.some(campaign => campaign.status !== 'archived') && <p className="w-full text-sm text-slate-600">Buat atau muat kampanye aktif untuk menambahkan aktivasi.</p>}
+      {canEdit && !campaigns.some(campaign => campaign.status !== 'archived') && <p className="w-full text-sm text-slate-600 dark:text-slate-400">Buat atau muat kampanye aktif untuk menambahkan aktivasi.</p>}
     </div>
-    {editor && canEdit && <ActivationForm userId={userId} key={editor === 'new' ? 'new' : editor.id} row={editor === 'new' ? undefined : editor}
-      campaigns={campaigns} members={members} scope={scope} onCancel={() => setEditor(null)} onSaved={() => {
-        setEditor(null); setPage(0); setNotice('Aktivasi tersimpan.');
-        void client.invalidateQueries({ queryKey: ['creative', userId, 'activations'] });
-        void client.invalidateQueries({ queryKey: ['creative', userId, 'channel-summary'] });
-        void client.invalidateQueries({ queryKey: ['creative', userId, 'calendar'] });
-      }} />}
-    {followup && canEdit && <Editor title={'Tindak lanjut: ' + followup.name} onCancel={() => setFollowup(null)}
-      onSave={data => createActivationFollowup(followup.id,value(data,'person'),value(data,'due'))}
-      onSaved={id => {
-        setFollowup(null);
-        for (const key of ['tasks','summary','calendar','workload']) void client.invalidateQueries({ queryKey: ['creative',userId,key] });
-        void client.invalidateQueries({ queryKey: ['business-execution',userId] });
-        onTask(id);
-      }}>
-      <Label title="PIC"><People members={members} current={followup.assignee_id} required /></Label>
-      <Label title="Deadline tindak lanjut"><input className={field} name="due" type="date" required /></Label>
-    </Editor>}
+
+    <SlideOverDrawer
+      open={Boolean(editor && canEdit)}
+      onClose={() => setEditor(null)}
+      title={editor && editor !== 'new' ? `Edit Aktivasi — ${editor.name}` : 'Tambah Iklan / Aktivasi Kanal'}
+      size="lg"
+    >
+      {editor && canEdit && <ActivationForm userId={userId} key={editor === 'new' ? 'new' : editor.id} row={editor === 'new' ? undefined : editor}
+        campaigns={campaigns} members={members} scope={scope} onCancel={() => setEditor(null)} onSaved={() => {
+          setEditor(null); setPage(0); setNotice('Aktivasi tersimpan.');
+          void client.invalidateQueries({ queryKey: ['creative', userId, 'activations'] });
+          void client.invalidateQueries({ queryKey: ['creative', userId, 'channel-summary'] });
+          void client.invalidateQueries({ queryKey: ['creative', userId, 'calendar'] });
+        }} />}
+    </SlideOverDrawer>
+
+    <SlideOverDrawer
+      open={Boolean(followup && canEdit)}
+      onClose={() => setFollowup(null)}
+      title={followup ? `Tindak Lanjut — ${followup.name}` : 'Buat Tindak Lanjut'}
+      size="md"
+    >
+      {followup && canEdit && <Editor title={'Tindak lanjut: ' + followup.name} onCancel={() => setFollowup(null)}
+        onSave={data => createActivationFollowup(followup.id,value(data,'person'),value(data,'due'))}
+        onSaved={id => {
+          setFollowup(null);
+          for (const key of ['tasks','summary','calendar','workload']) void client.invalidateQueries({ queryKey: ['creative',userId,key] });
+          void client.invalidateQueries({ queryKey: ['business-execution',userId] });
+          onTask(id);
+        }}>
+        <Label title="PIC"><People members={members} current={followup.assignee_id} required /></Label>
+        <Label title="Deadline tindak lanjut"><input className={field} name="due" type="date" required /></Label>
+      </Editor>}
+    </SlideOverDrawer>
+
+    {deleteError && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:bg-rose-500/15 dark:text-rose-200">{deleteError}</p>}
     {notice && <p role="status" className="text-sm font-medium text-indigo-700 dark:text-indigo-300">{notice}</p>}
     {!!overview?.length && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Laporan per platform">
       {overview.map(item => <article key={item.platform} className={panel}>
@@ -164,11 +208,25 @@ export function ChannelHub({ userId, unit, scope, today, canEdit, campaigns, mem
               {row.decision && <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{decisions[row.decision]}</p>}
               {row.evaluation && <details className="text-sm"><summary className="cursor-pointer">Catatan evaluasi</summary><p className="whitespace-pre-wrap break-words">{row.evaluation}</p></details>}
             </div>
-            {canEdit && <div className="flex flex-wrap gap-2 self-start">
+            {canEdit && <div className="flex flex-wrap gap-1.5 self-start">
               <button className={button} onClick={() => { setFollowup(null); openEditor(row); }}>Edit / evaluasi</button>
               {row.status === 'evaluated' && <button className={button} onClick={() => {
-                setEditor(null); setFollowup(row); document.getElementById('channel-hub')?.scrollIntoView({ block: 'start' });
-              }}>Buat / buka tindak lanjut</button>}
+                setEditor(null); setFollowup(row);
+              }}>Tindak lanjut</button>}
+              <button
+                type="button"
+                aria-label={`Hapus aktivasi ${row.name}`}
+                title="Hapus aktivasi"
+                disabled={deleteMut.isPending}
+                className={`${button} !px-2 !text-rose-600 hover:!bg-rose-50 dark:!text-rose-400`}
+                onClick={() => {
+                  if (confirm(`Hapus aktivasi "${row.name}"?`)) {
+                    deleteMut.mutate(row.id);
+                  }
+                }}
+              >
+                <Trash2 size={14} />
+              </button>
             </div>}
           </li>;
         })}

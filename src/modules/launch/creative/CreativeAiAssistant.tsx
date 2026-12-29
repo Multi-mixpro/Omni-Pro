@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookmarkPlus, Clapperboard, Copy, ExternalLink, RefreshCw, Send, Sparkles, X } from 'lucide-react';
+import { BookmarkPlus, Clapperboard, Copy, ExternalLink, RefreshCw, Send, Sparkles, Tag, X } from 'lucide-react';
 import { useWorkspaceUnits } from '../data/businessWorkspace';
+import { ContentThemeManager } from './ContentThemeManager';
+import { DEFAULT_CONTENT_THEMES, useContentThemes } from './contentThemeRepository';
 import { button, errorText, field, Label, primary } from './CreativeForms';
 import { saveCopyTemplate } from './repository';
 import {
@@ -38,20 +40,6 @@ const renderBadgeClass: Record<RenderJobRow['status'], string> = {
   cancelled: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
 };
 
-const CONTENT_THEME_PRESETS = [
-  'Hook Prank Stealth (Zero-Telegraph)',
-  'Review Makanan / Food Vlogger',
-  'POV & Suasana Outlet / Keluarga',
-  'Promo & Menu Baru Kuliner',
-  'BTS Pola, Bahan & Jahitan Apparel',
-  'Showcase Fitting Model & Lookbook',
-  'Edukasi Bahan & Kualitas Produk',
-  'Launch Produk & Flash Sale CTA',
-  'Alur Film Ringkas (Murni)',
-  'Edukasi 3D / Sains & Fakta',
-  'Motivasi & Renungan',
-] as const;
-
 export function CreativeAiAssistant({
   unit,
   canEdit,
@@ -74,18 +62,22 @@ export function CreativeAiAssistant({
   const [okNotice, setOkNotice] = useState('');
   const [copied, setCopied] = useState(false);
 
-  // Target Unit Bisnis & Tema Konten dinamis per video
+  // Target Unit Bisnis & Tema Konten dinamis per video (bisa diedit/tambah/hapus user)
   const activeUnitRow = units.data?.find((u) => u.id === unit);
   const [selectedUnitId, setSelectedUnitId] = useState<string>(
     unit && unit !== 'all' && unit !== 'unassigned' ? unit : '',
   );
-  const [contentTheme, setContentTheme] = useState<string>(CONTENT_THEME_PRESETS[0]);
-  const [customTheme, setCustomTheme] = useState<string>('');
-
   const resolvedUnitId =
     selectedUnitId || (unit && unit !== 'all' && unit !== 'unassigned' ? unit : null);
+  const themesQuery = useContentThemes(resolvedUnitId ?? 'all');
+  const availableThemes = themesQuery.data?.length ? themesQuery.data : DEFAULT_CONTENT_THEMES;
+  const [contentTheme, setContentTheme] = useState<string>(DEFAULT_CONTENT_THEMES[0].name);
+  const [customTheme, setCustomTheme] = useState<string>('');
+  const [themeManagerOpen, setThemeManagerOpen] = useState(false);
+
   const resolvedUnitName =
     units.data?.find((u) => u.id === resolvedUnitId)?.name || activeUnitRow?.name || '';
+  const matchedThemeObj = availableThemes.find((t) => t.name === contentTheme);
   const finalTheme = customTheme.trim() || contentTheme;
 
   // Tab 1: Score Idea
@@ -379,13 +371,38 @@ export function CreativeAiAssistant({
                 ))}
               </select>
             </Label>
-            <Label title="Tema / Gaya Video (bisa beda per konten)">
-              <select className={field} value={contentTheme} onChange={e => setContentTheme(e.target.value)}>
-                {CONTENT_THEME_PRESETS.map(theme => (
-                  <option key={theme} value={theme}>{theme}</option>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium">Tema / Gaya Video (bisa beda per konten)</span>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setThemeManagerOpen(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                  >
+                    <Tag size={11} /> + Tambah / Edit Tema
+                  </button>
+                )}
+              </div>
+              <select
+                className={field}
+                aria-label="Tema atau gaya video"
+                value={contentTheme}
+                onChange={e => {
+                  const next = e.target.value;
+                  setContentTheme(next);
+                  const found = availableThemes.find((t) => t.name === next);
+                  if (found?.default_mode) setMode(found.default_mode);
+                }}
+              >
+                {availableThemes.map(theme => (
+                  <option key={theme.id} value={theme.name}>{theme.name}</option>
                 ))}
               </select>
-            </Label>
+              {matchedThemeObj?.ai_prompt_hint && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Arahan AI: {matchedThemeObj.ai_prompt_hint}</p>
+              )}
+            </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Label title="URL YouTube Shorts / TikTok / IG Reels (auto-deteksi judul)">
@@ -475,13 +492,35 @@ export function CreativeAiAssistant({
                 ))}
               </select>
             </Label>
-            <Label title="Tema Video (beda-beda per konten)">
-              <select className={field} value={contentTheme} onChange={e => setContentTheme(e.target.value)}>
-                {CONTENT_THEME_PRESETS.map(theme => (
-                  <option key={theme} value={theme}>{theme}</option>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium">Tema Video (beda-beda per konten)</span>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setThemeManagerOpen(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                  >
+                    <Tag size={11} /> + Tambah / Edit Tema
+                  </button>
+                )}
+              </div>
+              <select
+                className={field}
+                aria-label="Tema video"
+                value={contentTheme}
+                onChange={e => {
+                  const next = e.target.value;
+                  setContentTheme(next);
+                  const found = availableThemes.find((t) => t.name === next);
+                  if (found?.default_mode) setMode(found.default_mode);
+                }}
+              >
+                {availableThemes.map(theme => (
+                  <option key={theme.id} value={theme.name}>{theme.name}</option>
                 ))}
               </select>
-            </Label>
+            </div>
             <Label title="Tema Custom (opsional — menimpa pilihan di atas)">
               <input className={field} value={customTheme} onChange={e => setCustomTheme(e.target.value)} placeholder="Misal: Review jujur Bakso Urat / Unboxing koleksi baru" />
             </Label>
@@ -766,6 +805,19 @@ export function CreativeAiAssistant({
           )}
         </div>
       )}
+
+      <ContentThemeManager
+        open={themeManagerOpen}
+        onClose={() => setThemeManagerOpen(false)}
+        unit={resolvedUnitId ?? unit}
+        canEdit={canEdit}
+        onChanged={(saved) => {
+          if (saved) {
+            setContentTheme(saved.name);
+            setMode(saved.default_mode);
+          }
+        }}
+      />
     </section>
   );
 }

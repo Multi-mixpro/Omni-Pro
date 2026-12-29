@@ -504,7 +504,7 @@ export function loadWorkspace(): Promise<WorkspaceSnapshot> {
       const [master, ...queries] = await Promise.all([
         loadMasterData(),
         rows(supabase.from('paten_records').select('record_type, record_id, project_id, payload, is_deleted, revision')),
-        rows(supabase.from('launch_projects').select('id, code, category, reference_image_url, current_stage, status, progress, concept, source_notes, production_notes, target_date, updated_at, created_at, business_unit:business_units(name, code), owner:profiles!launch_projects_owner_id_fkey(full_name)').order('updated_at', { ascending: false })),
+        rows(supabase.from('launch_projects').select('id, code, article_name, category, reference_image_url, current_stage, status, progress, concept, source_notes, production_notes, target_date, updated_at, created_at, business_unit:business_units(name, code), owner:profiles!launch_projects_owner_id_fkey(full_name)').order('updated_at', { ascending: false })),
     rows(supabase.from('launch_tasks').select('*')),
     rows(supabase.from('launch_blockers').select('*')),
     rows(supabase.from('launch_comments').select('id, project_id, body, is_decision_request, decision_deadline, decision_status, decision_note').eq('is_decision_request', true)),
@@ -1213,6 +1213,14 @@ async function persistCollection<T extends { id: string }>(
   if (type === 'article') {
     await ensureProjects(changedValues as unknown as Article[], newIds);
     await syncArticleColumns(changedValues as unknown as Article[], previousPayloads);
+    const removedProjectIds = removedIds.filter((id) => UUID_PATTERN.test(id));
+    if (removedProjectIds.length > 0) {
+      const { error: archiveErr } = await supabase
+        .from('launch_projects')
+        .update({ status: 'ARCHIVED' })
+        .in('id', removedProjectIds);
+      if (archiveErr) throw archiveErr;
+    }
   } else {
     await syncNormalizedRecords(
       type,

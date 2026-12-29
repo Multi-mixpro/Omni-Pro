@@ -20,9 +20,11 @@ import {
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Table2,
+  Tag,
   Trash2,
   Users,
   X,
@@ -36,6 +38,8 @@ import { NotificationBell } from '../notifications/NotificationBell';
 import { useWorkspaceNotifications } from '../notifications/useWorkspaceNotifications';
 import { unitSectors, useWorkspaceUnits } from '../data/businessWorkspace';
 import { CommandPalette } from './CommandPalette';
+import { ContentThemeManager } from './ContentThemeManager';
+import { getThemeBadgeClass, useContentThemes } from './contentThemeRepository';
 import { button, CampaignForm, errorText, field, Options, primary, TaskForm, type TaskPresetSeed } from './CreativeForms';
 import { CreativeOverview } from './CreativeOverview';
 import { SavedTaskViews } from './SavedTaskViews';
@@ -62,6 +66,7 @@ import {
   BOARD_PAGE_SIZE,
   campaigns,
   campaignStatuses,
+  deleteCampaign,
   isDemoText,
   outputTypes,
   PAGE_SIZE,
@@ -181,8 +186,14 @@ function EditorDialog({
     <dialog
       ref={ref}
       aria-label={label}
+      onClick={(event) => {
+        if (event.target === ref.current && !ref.current?.querySelector('form[aria-busy="true"]')) {
+          onClose();
+        }
+      }}
       onCancel={(event) => {
         event.preventDefault();
+        if (ref.current?.querySelector('[role="dialog"]')) return;
         if (!ref.current?.querySelector('form[aria-busy="true"]')) onClose();
       }}
       className={`m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] overflow-auto rounded-2xl bg-white p-0 text-slate-900 shadow-2xl dark:border dark:border-slate-700 dark:bg-[#111827] dark:text-slate-100 ${wide ? 'max-w-5xl' : 'max-w-2xl'}`}
@@ -191,6 +202,18 @@ function EditorDialog({
     </dialog>
   );
 }
+
+const SHORT_FOCUS_LABELS: Record<Focus, string> = {
+  all: 'Semua',
+  week: 'Minggu Ini',
+  today: 'Hari Ini',
+  overdue: 'Terlambat',
+  review: 'Review',
+  ready: 'Siap Tayang',
+  blocked: 'Terhambat',
+  unplanned: 'Tanpa PIC',
+  publish: 'Tayang Minggu Ini',
+};
 
 export default function CreativeWorkspace({
   userId,
@@ -280,9 +303,12 @@ export default function CreativeWorkspace({
   }));
   const [focus, setFocus] = useState<Focus>('all');
   const [routineFilter, setRoutineFilter] = useState<'all' | 'routine' | 'once'>('all');
+  const [themeFilter, setThemeFilter] = useState('');
+  const [themeManagerOpen, setThemeManagerOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [taskToRemove, setTaskToRemove] = useState<Task | null>(null);
+  const [campaignToRemove, setCampaignToRemove] = useState<Campaign | null>(null);
   const [discussionCampaign, setDiscussionCampaign] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [isDarkMode, setIsDarkMode] = useState(() => document.documentElement.dataset.theme === 'dark');
@@ -303,6 +329,8 @@ export default function CreativeWorkspace({
   const prefix = ['creative', userId];
   const notif = useWorkspaceNotifications(userId);
   const units = useWorkspaceUnits();
+  const themesQuery = useContentThemes(unit);
+  const contentThemes = themesQuery.data ?? [];
   const unitName = (id?: string | null) =>
     id ? units.data?.find((row) => row.id === id)?.name ?? 'Unit bisnis' : 'Belum ditetapkan';
   const defaultUnit = unit !== 'all' && unit !== 'unassigned' ? unit : undefined;
@@ -511,6 +539,16 @@ export default function CreativeWorkspace({
     },
   });
 
+  const campaignRemoval = useMutation({
+    mutationFn: (id: string) => deleteCampaign(id),
+    onSuccess: () => {
+      setCampaignToRemove(null);
+      if (scope === campaignToRemove?.id) setScope('all');
+      setNotice('Kampanye berhasil dihapus.');
+      refresh();
+    },
+  });
+
   const purgeDemo = useMutation({
     mutationFn: purgeCreativeDemoData,
     onSuccess: (res) => {
@@ -572,6 +610,9 @@ export default function CreativeWorkspace({
       .on('postgres_changes', { event: '*', schema: 'public', table: 'creative_render_jobs' }, () => {
         debounceInvalidate('render', [['creative', 'render-jobs']]);
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'creative_content_themes' }, () => {
+        debounceInvalidate('themes', [['creative', 'content-themes']]);
+      })
       .subscribe();
 
     return () => {
@@ -585,12 +626,18 @@ export default function CreativeWorkspace({
     const isRoutine = Boolean(row.routine_mode && row.routine_mode !== 'once');
     if (routineFilter === 'routine' && !isRoutine) return false;
     if (routineFilter === 'once' && isRoutine) return false;
+    if (themeFilter) {
+      const rowTheme = (row.content_theme ?? '').trim().toLowerCase();
+      if (themeFilter === '__none__' && rowTheme) return false;
+      if (themeFilter !== '__none__' && rowTheme !== themeFilter.toLowerCase()) return false;
+    }
     const q = taskSearch.trim().toLowerCase();
     if (q) {
       const titleMatch = row.title.toLowerCase().includes(q);
       const briefMatch = (row.brief ?? '').toLowerCase().includes(q);
+      const themeMatch = (row.content_theme ?? '').toLowerCase().includes(q);
       const assigneeMatch = row.assignee_id ? person(row.assignee_id).toLowerCase().includes(q) : false;
-      if (!titleMatch && !briefMatch && !assigneeMatch) return false;
+      if (!titleMatch && !briefMatch && !themeMatch && !assigneeMatch) return false;
     }
     return true;
   };
@@ -843,140 +890,181 @@ export default function CreativeWorkspace({
 
         {/* Right Main Content Column */}
         <div className="flex min-w-0 flex-col">
-          {/* Single-Row Sticky 52px Topbar */}
-          <header className="ch-topbar flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label="Buka navigasi"
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 lg:hidden"
-              >
-                <Menu size={16} />
-              </button>
-              <h1 className="truncate text-sm font-bold text-slate-900 dark:text-white sm:text-base">
-                {activeWorkspace.label}
-              </h1>
-
-              {visibleSubTabs.length > 1 && (
-                <div className="ch-subtabs ml-1 border-l border-slate-200 pl-2.5 dark:border-slate-800" role="tablist">
-                  {visibleSubTabs.map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={section === tab.id}
-                      onClick={() => openSection(tab.id)}
-                      className="ch-subtab"
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              {showCampaignScope && (
-                <select
-                  aria-label="Lingkup pekerjaan"
-                  value={scope}
-                  onChange={(event) => changeScope(event.target.value)}
-                  className={`${field} hidden !h-8 !w-auto max-w-[190px] !py-1 !px-2.5 !text-xs font-medium xl:block`}
-                >
-                  <option value="all">Semua kampanye</option>
-                  {section !== 'ads' && <option value="standalone">Tanpa kampanye</option>}
-                  {campaignList.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.status === 'archived' ? ' (arsip)' : ''}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setCommandOpen(true)}
-                title="Cari cepat (Ctrl+K)"
-                className={`${button} !h-8 !px-2.5 !text-xs`}
-              >
-                <Command size={13} />
-                <span className="hidden sm:inline">Cari</span>
-                <kbd className="hidden rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-700 dark:text-slate-300 md:inline">
-                  ⌘K
-                </kbd>
-              </button>
-
-              {section !== 'ai' && (
+          {/* Rigid 52px Single-Row Topbar + Dedicated <xl Subtab Strip */}
+          <header className="ch-topbar">
+            <div className="flex h-[52px] flex-nowrap items-center justify-between gap-2 px-3 sm:px-5">
+              <div className="flex min-w-0 items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => openAiDrawer()}
-                  title="Quick AI Gemini & Telegram (Ctrl+J)"
-                  className={`${aiDrawerOpen ? primary : button} !h-8 !px-2.5 !text-xs`}
+                  onClick={() => setMobileMenuOpen(true)}
+                  aria-label="Buka navigasi"
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 lg:hidden"
                 >
-                  <Sparkles size={13} />
-                  <span className="hidden sm:inline">AI</span>
-                  <kbd className="hidden rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-700 dark:text-slate-300 md:inline">
-                    ⌘J
+                  <Menu size={16} />
+                </button>
+                <h1 className="truncate text-sm font-bold text-slate-900 dark:text-white sm:text-base">
+                  {activeWorkspace.label}
+                </h1>
+
+                {visibleSubTabs.length > 1 && (
+                  <div className="ch-subtabs ml-1 hidden border-l border-slate-200 pl-2.5 dark:border-slate-800 xl:flex" role="tablist">
+                    {visibleSubTabs.map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={section === tab.id}
+                        onClick={() => openSection(tab.id)}
+                        className="ch-subtab"
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCommandOpen(true)}
+                  title="Cari cepat (Ctrl+K)"
+                  aria-label="Cari cepat"
+                  className={`${button} !h-8 !w-8 !p-0 md:!w-auto md:!px-2.5 !text-xs`}
+                >
+                  <Command size={14} />
+                  <span className="hidden md:inline">Cari</span>
+                  <kbd className="hidden rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-700 dark:text-slate-300 lg:inline">
+                    ⌘K
                   </kbd>
                 </button>
-              )}
 
-              <NotificationBell
-                items={notif.items}
-                countsByCategory={notif.countsByCategory}
-                isUnread={notif.isUnread}
-                onMarkAsRead={notif.markAsRead}
-                onMarkAllAsRead={notif.markAllAsRead}
-                onRefresh={() => void notif.refetch()}
-                buttonClassName={`${button} relative !h-8 !px-2.5 !text-xs`}
-                onSelectNotification={(item) => {
-                  if (item.workspace === 'launch') {
-                    if (item.articleId && item.targetSection === 'discussion') {
-                      navigate(`/launch/app/projects/${encodeURIComponent(item.articleId)}?view=discussion`);
-                    } else if (item.targetSection) {
-                      navigate(`/launch/app/${item.targetSection}`);
-                    } else {
-                      navigate('/launch/app/today');
+                {section !== 'ai' && (
+                  <button
+                    type="button"
+                    onClick={() => openAiDrawer()}
+                    title="Quick AI Gemini & Telegram (Ctrl+J)"
+                    aria-label="Buka AI Gemini"
+                    className={`${aiDrawerOpen ? primary : button} !h-8 !w-8 !p-0 sm:!w-auto sm:!px-2.5 !text-xs`}
+                  >
+                    <Sparkles size={14} />
+                    <span className="hidden sm:inline">AI</span>
+                  </button>
+                )}
+
+                <NotificationBell
+                  items={notif.items}
+                  activeAlarms={notif.activeAlarms}
+                  snoozedAlarms={notif.snoozedAlarms}
+                  countsByCategory={notif.countsByCategory}
+                  countsBySeverity={notif.countsBySeverity}
+                  isUnread={notif.isUnread}
+                  onMarkAsRead={notif.markAsRead}
+                  onMarkAllAsRead={notif.markAllAsRead}
+                  onSnooze={notif.snoozeItem}
+                  onUnsnoozeAll={notif.unsnoozeAll}
+                  onDismiss={notif.dismissItem}
+                  alarmPrefs={notif.alarmPrefs}
+                  onUpdateAlarmPrefs={notif.updateAlarmPrefs}
+                  browserPermission={notif.browserPermission}
+                  onRequestBrowserPermission={notif.requestBrowserPermission}
+                  onTestAlarmSound={notif.testAlarmSound}
+                  canEscalate={canEdit}
+                  businessUnitId={defaultUnit ?? null}
+                  onRefresh={() => void notif.refetch()}
+                  onSelectNotification={(item) => {
+                    if (item.workspace === 'launch') {
+                      if (item.articleId && item.targetSection === 'discussion') {
+                        navigate(`/launch/app/projects/${encodeURIComponent(item.articleId)}?view=discussion`);
+                      } else if (item.targetSection) {
+                        navigate(`/launch/app/${item.targetSection}`);
+                      } else {
+                        navigate('/launch/app/today');
+                      }
+                      return;
                     }
-                    return;
-                  }
-                  if (item.taskId) {
-                    setDetailId(item.taskId);
-                    return;
-                  }
-                  if (item.campaignId) {
-                    openSection('campaigns');
-                    setDiscussionCampaign(item.campaignId);
-                    return;
-                  }
-                  if (item.targetSection === 'ads' && item.targetId) {
-                    openSection('ads');
-                    setAdsActivation(item.targetId);
-                    return;
-                  }
-                  if (item.targetSection) {
-                    openSection(resolveSection(item.targetSection, { isOwnerRole }));
-                  }
-                }}
-              />
+                    if (item.taskId) {
+                      setDetailId(item.taskId);
+                      return;
+                    }
+                    if (item.campaignId) {
+                      openSection('campaigns');
+                      setDiscussionCampaign(item.campaignId);
+                      return;
+                    }
+                    if (item.targetSection === 'ads' && item.targetId) {
+                      openSection('ads');
+                      setAdsActivation(item.targetId);
+                      return;
+                    }
+                    if (item.targetSection) {
+                      openSection(resolveSection(item.targetSection, { isOwnerRole }));
+                    }
+                  }}
+                />
 
-              <button
-                type="button"
-                className={`${button} !h-8 !w-8 !p-0`}
-                disabled={loading}
-                onClick={refresh}
-                title="Segarkan data"
-                aria-label="Segarkan data"
-              >
-                <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-              </button>
-
-              {(canRemove || canEdit) && hasDemoItems && (
                 <button
                   type="button"
-                  className={`${button} !h-8 !px-2.5 !text-xs !text-rose-600 dark:!text-rose-400`}
+                  className={`${button} hidden !h-8 !w-8 !p-0 sm:inline-flex`}
+                  disabled={loading}
+                  onClick={refresh}
+                  title="Segarkan data"
+                  aria-label="Segarkan data"
+                >
+                  <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+                </button>
+
+                {canEdit && section === 'campaigns' && (
+                  <button
+                    className={`${primary} !h-8 !px-2.5 sm:!px-3 !text-xs`}
+                    onClick={() => openEditor({ kind: 'campaign' })}
+                  >
+                    <Plus size={14} />
+                    <span className="hidden sm:inline">Kampanye</span>
+                  </button>
+                )}
+                {canEdit && (section === 'overview' || section === 'work') && (
+                  <button
+                    className={`${primary} !h-8 !px-2.5 sm:!px-3 !text-xs`}
+                    disabled={currentCampaign?.status === 'archived'}
+                    onClick={() => openEditor({ kind: 'task' })}
+                  >
+                    <Plus size={14} />
+                    <span className="hidden sm:inline">Tugas Baru</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {visibleSubTabs.length > 1 && (
+              <div
+                className="ch-subtabs flex h-[40px] flex-nowrap items-center gap-1 border-t border-slate-100 px-3 sm:px-5 dark:border-slate-800/80 xl:hidden"
+                role="tablist"
+              >
+                {visibleSubTabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={section === tab.id}
+                    onClick={() => openSection(tab.id)}
+                    className="ch-subtab"
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </header>
+
+          {/* Content Container */}
+          <div className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 p-3 pb-24 sm:p-5 sm:pb-24 lg:pb-6">
+            {(canRemove || canEdit) && hasDemoItems && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                <span>Ditemukan data contoh [DEMO] di ruang kerja ini.</span>
+                <button
+                  type="button"
+                  className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-50"
                   disabled={purgeDemo.isPending}
                   onClick={() => {
                     if (confirm('Bersihkan seluruh tugas, ide, dan kampanye [DEMO] dari ruang kerja?')) {
@@ -984,29 +1072,10 @@ export default function CreativeWorkspace({
                     }
                   }}
                 >
-                  {purgeDemo.isPending ? 'Membersihkan…' : 'Hapus Demo'}
+                  {purgeDemo.isPending ? 'Membersihkan…' : 'Hapus Semua Demo'}
                 </button>
-              )}
-
-              {canEdit && section === 'campaigns' && (
-                <button className={`${primary} !h-8 !px-3 !text-xs`} onClick={() => openEditor({ kind: 'campaign' })}>
-                  <Plus size={14} /> Kampanye
-                </button>
-              )}
-              {canEdit && (section === 'overview' || section === 'work') && (
-                <button
-                  className={`${primary} !h-8 !px-3 !text-xs`}
-                  disabled={currentCampaign?.status === 'archived'}
-                  onClick={() => openEditor({ kind: 'task' })}
-                >
-                  <Plus size={14} /> Tugas Baru
-                </button>
-              )}
-            </div>
-          </header>
-
-          {/* Content Container */}
-          <div className="mx-auto w-full max-w-[1440px] flex-1 space-y-4 p-3 sm:p-5">
+              </div>
+            )}
             {units.isError && (
               <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
                 Daftar unit bisnis belum dapat dimuat.
@@ -1098,6 +1167,7 @@ export default function CreativeWorkspace({
                   unit={unit}
                   campaignId={campaignId}
                   canEdit={canEdit}
+                  canRemove={canRemove}
                   unitName={unitName}
                   person={person}
                   onOpen={setDetailId}
@@ -1374,6 +1444,20 @@ export default function CreativeWorkspace({
                               Edit
                             </button>
                           )}
+                          {(canRemove || canEdit) && (
+                            <button
+                              type="button"
+                              aria-label={`Hapus kampanye ${campaign.name}`}
+                              title="Hapus kampanye"
+                              className={`${button} !px-2 !text-xs !text-rose-600 hover:!bg-rose-50 dark:!text-rose-400`}
+                              onClick={() => {
+                                campaignRemoval.reset();
+                                setCampaignToRemove(campaign);
+                              }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
                         </div>
                         {discussionCampaign === campaign.id && (
                           <ProjectDiscussion scope="campaign" projectId={campaign.id} userId={userId} canPost={canEdit} />
@@ -1477,14 +1561,86 @@ export default function CreativeWorkspace({
               />
             )}
 
-            {/* WORKSPACE: WORK (Unified Worksheet + Kanban + List) */}
+            {/* WORKSPACE: WORK (Unified Worksheet + Kanban) */}
             {section === 'work' && (
               <section id="creative-task-list" className="space-y-3" aria-label="Daftar tugas kreatif">
-                {/* Compact Toolbar */}
-                <div className={panel + ' !p-3 space-y-2.5'}>
+                {/* 2-Row Compact Linear/Vercel Toolbar */}
+                <div className={panel + ' !p-3 space-y-2'}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {/* View Switcher: Sheet / Kanban / Daftar */}
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <div className="relative min-w-0 flex-1 sm:max-w-[260px]">
+                        <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                          type="search"
+                          value={taskSearch}
+                          onChange={(e) => setTaskSearch(e.target.value)}
+                          placeholder="Cari tugas, tema, atau PIC…"
+                          aria-label="Cari tugas"
+                          className={`${field} !h-8 !pl-8 !pr-3 !py-1 !text-xs`}
+                        />
+                      </div>
+
+                      <select
+                        aria-label="Filter tema konten"
+                        value={themeFilter}
+                        onChange={(e) => setThemeFilter(e.target.value)}
+                        className={`${field} hidden !h-8 !w-auto max-w-[180px] !py-1 !px-2.5 !text-xs md:block`}
+                      >
+                        <option value="">Semua tema</option>
+                        <option value="__none__">Tanpa tema</option>
+                        {contentThemes.map((t) => (
+                          <option key={t.id} value={t.name}>{t.name}</option>
+                        ))}
+                      </select>
+
+                      <button
+                        type="button"
+                        className={`${filters.assignee === userId ? primary : button} hidden !h-8 !px-2.5 !text-xs sm:inline-flex`}
+                        onClick={() => changeFilter({ assignee: filters.assignee === userId ? '' : userId })}
+                      >
+                        {filters.assignee === userId ? 'Tugas Saya ✓' : 'Tugas Saya'}
+                      </button>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => setThemeManagerOpen(true)}
+                          className={`${button} hidden !h-8 !px-2.5 !text-xs lg:inline-flex`}
+                          title="Tambah / Edit Tema & Gaya Video"
+                        >
+                          <Tag size={12} /> Tema
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        className={`${showFilters ? primary : button} !h-8 !px-2.5 !text-xs`}
+                        aria-expanded={showFilters}
+                        onClick={() => setShowFilters((prev) => !prev)}
+                      >
+                        <SlidersHorizontal size={12} />
+                        <span>Filter</span>
+                        {(() => {
+                          const activeCount = [
+                            filters.platform,
+                            filters.workstream,
+                            filters.status,
+                            filters.assignee,
+                            themeFilter,
+                            routineFilter !== 'all' ? routineFilter : '',
+                            scope !== 'all' ? scope : '',
+                          ].filter(Boolean).length;
+                          return activeCount > 0 ? (
+                            <span className="rounded-full bg-indigo-600 px-1.5 font-mono text-[10px] text-white">
+                              {activeCount}
+                            </span>
+                          ) : null;
+                        })()}
+                      </button>
+
+                      {/* Clean 2-Mode Switcher: Sheet / Kanban */}
                       <div
                         className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
                         role="group"
@@ -1496,13 +1652,14 @@ export default function CreativeWorkspace({
                             setTaskView('sheet');
                             setPage(0);
                           }}
-                          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                            taskView === 'sheet'
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition-colors ${
+                            taskView !== 'board'
                               ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
                               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                           }`}
                         >
-                          <Table2 size={13} /> Sheet
+                          <Table2 size={13} />
+                          <span className="hidden sm:inline">Sheet</span>
                         </button>
                         <button
                           type="button"
@@ -1510,178 +1667,179 @@ export default function CreativeWorkspace({
                             setTaskView('board');
                             setPage(0);
                           }}
-                          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition-colors ${
                             taskView === 'board'
                               ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
                               : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                           }`}
                         >
-                          <Kanban size={13} /> Kanban
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTaskView('list');
-                            setPage(0);
-                          }}
-                          className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                            taskView === 'list'
-                              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
-                              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                          }`}
-                        >
-                          <List size={13} /> Kartu
+                          <Kanban size={13} />
+                          <span className="hidden sm:inline">Kanban</span>
                         </button>
                       </div>
+                    </div>
+                  </div>
 
-                      <div className="relative min-w-[200px]">
-                        <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                          type="search"
-                          value={taskSearch}
-                          onChange={(e) => setTaskSearch(e.target.value)}
-                          placeholder="Cari judul atau PIC…"
-                          aria-label="Cari tugas"
-                          className={`${field} !h-8 !pl-8 !pr-3 !py-1 !text-xs`}
+                  {/* Row 2: Single-Line Horizontal Scrollable Focus Strip (NEVER wraps) */}
+                  <div className="flex flex-nowrap items-center gap-1 overflow-x-auto border-t border-slate-100 pt-2 scrollbar-none dark:border-slate-800">
+                    {(Object.keys(focusLabels) as Focus[]).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        onClick={() => chooseFocus(option)}
+                        className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          focus === option
+                            ? 'bg-slate-900 text-white dark:bg-indigo-600 dark:text-white'
+                            : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {SHORT_FOCUS_LABELS[option] ?? focusLabels[option]}
+                      </button>
+                    ))}
+                    {taskView === 'board' && (
+                      <button
+                        type="button"
+                        className="ml-auto shrink-0 whitespace-nowrap rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                        aria-pressed={showClosedLanes}
+                        onClick={() => setShowClosedLanes((prev) => !prev)}
+                      >
+                        {showClosedLanes ? 'Sembunyikan Selesai' : '+ Kolom Selesai'}
+                      </button>
+                    )}
+                  </div>
+
+                  {showFilters && (
+                    <div className="space-y-2.5 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                        {showCampaignScope && (
+                          <select
+                            aria-label="Lingkup kampanye"
+                            value={scope}
+                            onChange={(event) => changeScope(event.target.value)}
+                            className={`${field} !text-xs`}
+                          >
+                            <option value="all">Semua kampanye</option>
+                            <option value="standalone">Tanpa kampanye</option>
+                            {campaignList.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}{c.status === 'archived' ? ' (arsip)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <select
+                          aria-label="Filter tema konten lanjutan"
+                          value={themeFilter}
+                          onChange={(e) => setThemeFilter(e.target.value)}
+                          className={`${field} !text-xs`}
+                        >
+                          <option value="">Semua tema / gaya video</option>
+                          <option value="__none__">Tanpa tema</option>
+                          {contentThemes.map((t) => (
+                            <option key={t.id} value={t.name}>{t.name}</option>
+                          ))}
+                        </select>
+                        <select
+                          className={`${field} !text-xs`}
+                          aria-label="Filter pola rutinitas"
+                          value={routineFilter}
+                          onChange={(e) => setRoutineFilter(e.target.value as 'all' | 'routine' | 'once')}
+                        >
+                          <option value="all">Semua pola (1x &amp; Rutin)</option>
+                          <option value="routine">Hanya Rutinitas</option>
+                          <option value="once">Hanya 1x Buat</option>
+                        </select>
+                        <select
+                          className={`${field} !text-xs`}
+                          aria-label="Filter pos kerja"
+                          value={filters.workstream}
+                          onChange={(e) => changeFilter({ workstream: e.target.value })}
+                        >
+                          <option value="">Semua pos kerja</option>
+                          <Options values={workstreams} />
+                        </select>
+                        <select
+                          className={`${field} !text-xs`}
+                          aria-label="Filter platform"
+                          value={filters.platform}
+                          onChange={(e) => changeFilter({ platform: e.target.value })}
+                        >
+                          <option value="">Semua platform</option>
+                          <Options values={platforms} />
+                        </select>
+                        <select
+                          className={`${field} !text-xs`}
+                          aria-label="Filter status"
+                          value={filters.status}
+                          onChange={(e) => changeFilter({ status: e.target.value })}
+                        >
+                          <option value="">Semua status</option>
+                          <Options values={taskStatuses} />
+                        </select>
+                        <select
+                          className={`${field} !text-xs`}
+                          aria-label="Filter PIC"
+                          value={filters.assignee}
+                          onChange={(e) => changeFilter({ assignee: e.target.value })}
+                        >
+                          <option value="">Semua PIC</option>
+                          <option value="unassigned">Belum ditugaskan</option>
+                          {!names.has(userId) && <option value={userId}>Saya</option>}
+                          {members.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.full_name}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className={`${field} !text-xs`}
+                          aria-label="Urutkan tugas"
+                          value={filters.order}
+                          onChange={(e) => changeFilter({ order: e.target.value as Filters['order'] })}
+                        >
+                          <option value="due_on">Urutkan deadline</option>
+                          <option value="publish_on">Urutkan jadwal tayang</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            className={`${button} !h-7 !px-2.5 !text-xs`}
+                            onClick={() => {
+                              setTaskSearch('');
+                              setThemeFilter('');
+                              setRoutineFilter('all');
+                              setScope('all');
+                              chooseFocus('all', true);
+                            }}
+                          >
+                            Reset Semua Filter
+                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className={`${button} !h-7 !px-2.5 !text-xs`}
+                              onClick={() => setThemeManagerOpen(true)}
+                            >
+                              <Tag size={12} /> Kelola Tema Konten
+                            </button>
+                          )}
+                        </div>
+                        <SavedTaskViews
+                          key={userId}
+                          userId={userId}
+                          view={{ filters, focus, mode: taskView }}
+                          onApply={(v) => {
+                            setFilters(v.filters);
+                            setFocus(v.focus);
+                            setTaskView(v.mode);
+                            setPage(0);
+                          }}
                         />
                       </div>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        className={`${filters.assignee === userId ? primary : button} !h-8 !px-2.5 !text-xs`}
-                        onClick={() => changeFilter({ assignee: filters.assignee === userId ? '' : userId })}
-                      >
-                        {filters.assignee === userId ? 'Tugas Saya ✓' : 'Tugas Saya'}
-                      </button>
-                      {taskView === 'board' && (
-                        <button
-                          type="button"
-                          className={`${button} !h-8 !px-2.5 !text-xs`}
-                          aria-pressed={showClosedLanes}
-                          onClick={() => setShowClosedLanes((prev) => !prev)}
-                        >
-                          {showClosedLanes ? 'Sembunyikan Selesai' : '+ Selesai'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className={`${showFilters ? primary : button} !h-8 !px-2.5 !text-xs`}
-                        aria-expanded={showFilters}
-                        onClick={() => setShowFilters((prev) => !prev)}
-                      >
-                        Filter
-                        {filters.platform || filters.workstream || filters.status ? ' •' : ''}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Focus pills + Routine toggle */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
-                    <div className="flex flex-wrap gap-1">
-                      {(Object.keys(focusLabels) as Focus[]).map((option) => (
-                        <button
-                          key={option}
-                          type="button"
-                          onClick={() => chooseFocus(option)}
-                          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                            focus === option
-                              ? 'bg-slate-900 text-white dark:bg-indigo-600 dark:text-white'
-                              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          {focusLabels[option]}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] dark:bg-slate-800">
-                      {(['all', 'routine', 'once'] as const).map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          onClick={() => setRoutineFilter(mode)}
-                          className={`rounded-md px-2 py-0.5 font-semibold transition-colors ${
-                            routineFilter === mode
-                              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
-                              : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                          }`}
-                        >
-                          {mode === 'all' ? 'Semua' : mode === 'routine' ? 'Rutinitas' : '1x Buat'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {showFilters && (
-                    <div className="grid grid-cols-1 gap-2 border-t border-slate-100 pt-2.5 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-800">
-                      <select
-                        className={`${field} !text-xs`}
-                        aria-label="Filter pos kerja"
-                        value={filters.workstream}
-                        onChange={(e) => changeFilter({ workstream: e.target.value })}
-                      >
-                        <option value="">Semua pos kerja</option>
-                        <Options values={workstreams} />
-                      </select>
-                      <select
-                        className={`${field} !text-xs`}
-                        aria-label="Filter platform"
-                        value={filters.platform}
-                        onChange={(e) => changeFilter({ platform: e.target.value })}
-                      >
-                        <option value="">Semua platform</option>
-                        <Options values={platforms} />
-                      </select>
-                      <select
-                        className={`${field} !text-xs`}
-                        aria-label="Filter status"
-                        value={filters.status}
-                        onChange={(e) => changeFilter({ status: e.target.value })}
-                      >
-                        <option value="">Semua status</option>
-                        <Options values={taskStatuses} />
-                      </select>
-                      <select
-                        className={`${field} !text-xs`}
-                        aria-label="Filter PIC"
-                        value={filters.assignee}
-                        onChange={(e) => changeFilter({ assignee: e.target.value })}
-                      >
-                        <option value="">Semua PIC</option>
-                        <option value="unassigned">Belum ditugaskan</option>
-                        {!names.has(userId) && <option value={userId}>Saya</option>}
-                        {members.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.full_name}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        className={`${field} !text-xs`}
-                        aria-label="Urutkan tugas"
-                        value={filters.order}
-                        onChange={(e) => changeFilter({ order: e.target.value as Filters['order'] })}
-                      >
-                        <option value="due_on">Urutkan deadline</option>
-                        <option value="publish_on">Urutkan jadwal tayang</option>
-                      </select>
-                    </div>
-                  )}
-
-                  {showFilters && (
-                    <SavedTaskViews
-                      key={userId}
-                      userId={userId}
-                      view={{ filters, focus, mode: taskView }}
-                      onApply={(v) => {
-                        setFilters(v.filters);
-                        setFocus(v.focus);
-                        setTaskView(v.mode);
-                        setPage(0);
-                      }}
-                    />
                   )}
                 </div>
 
@@ -1721,10 +1879,12 @@ export default function CreativeWorkspace({
                       Tampilkan semua tugas
                     </button>
                   </div>
-                ) : taskView === 'sheet' ? (
+                ) : taskView !== 'board' ? (
                   <TaskWorksheetTable
                     rows={tasksOnPage}
                     today={today}
+                    userId={userId}
+                    themes={contentThemes}
                     canEdit={canEdit}
                     canRemove={canRemove}
                     updatingTaskId={quickUpdate.isPending ? quickUpdate.variables?.task.id : null}
@@ -1822,6 +1982,11 @@ export default function CreativeWorkspace({
                                     {task.routine_mode && task.routine_mode !== 'once' && (
                                       <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
                                         🔁 {task.routine_category ? taskRoutineCategories[task.routine_category] : taskRoutineModes[task.routine_mode]}
+                                      </span>
+                                    )}
+                                    {task.content_theme && (
+                                      <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${getThemeBadgeClass(task.content_theme, contentThemes)}`}>
+                                        {task.content_theme}
                                       </span>
                                     )}
                                     {task.priority !== 'normal' && (
@@ -2032,6 +2197,93 @@ export default function CreativeWorkspace({
               onSaved={saved}
             />
           )}
+        </EditorDialog>
+      )}
+
+      {/* Mobile Bottom Navigation Bar (< lg) */}
+      <nav
+        aria-label="Navigasi cepat mobile"
+        className="ch-mobile-nav grid grid-cols-5 items-center px-1 py-1.5 lg:hidden"
+      >
+        {(
+          [
+            { key: 'home', label: 'Beranda', icon: LayoutDashboard, section: 'overview' },
+            { key: 'ideas', label: 'Ide', icon: Lightbulb, section: 'ideas' },
+            { key: 'production', label: 'Produksi', icon: ListTodo, section: 'work' },
+            { key: 'channels', label: 'Akun', icon: AtSign, section: 'accounts' },
+            { key: 'ai', label: 'AI', icon: Sparkles, section: 'ai' },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = activeWorkspace.key === item.key;
+          const badge = workspaceBadge(item.key);
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => openSection(item.section)}
+              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[10px] font-semibold transition-colors ${
+                active
+                  ? 'text-indigo-600 dark:text-indigo-400'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+              }`}
+            >
+              <Icon size={18} />
+              <span className="truncate">{item.label}</span>
+              {badge.count > 0 && (
+                <span className="absolute right-2 top-0.5 inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-rose-600 px-1 font-mono text-[8px] font-bold text-white">
+                  {badge.count > 99 ? '99+' : badge.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Content Theme Manager Drawer */}
+      <ContentThemeManager
+        open={themeManagerOpen}
+        onClose={() => setThemeManagerOpen(false)}
+        unit={unit}
+        canEdit={canEdit}
+      />
+
+      {/* Delete Campaign Confirmation */}
+      {(canRemove || canEdit) && campaignToRemove && (
+        <EditorDialog label="Hapus kampanye kreatif" onClose={() => setCampaignToRemove(null)}>
+          <form
+            className="space-y-4 p-5"
+            aria-busy={campaignRemoval.isPending}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!campaignRemoval.isPending) campaignRemoval.mutate(campaignToRemove.id);
+            }}
+          >
+            <h2 className="text-base font-bold">Hapus kampanye ini?</h2>
+            <p className="break-words text-sm text-slate-600 dark:text-slate-300">
+              Kampanye <strong>{campaignToRemove.name}</strong> akan dihapus permanen. Tugas yang terhubung akan dilepas ke "Tanpa kampanye".
+            </p>
+            {campaignRemoval.isError && (
+              <p role="alert" className="text-sm text-rose-600">{errorText(campaignRemoval.error)}</p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className={button}
+                disabled={campaignRemoval.isPending}
+                onClick={() => setCampaignToRemove(null)}
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                disabled={campaignRemoval.isPending}
+              >
+                {campaignRemoval.isPending ? 'Menghapus…' : 'Hapus kampanye'}
+              </button>
+            </div>
+          </form>
         </EditorDialog>
       )}
 

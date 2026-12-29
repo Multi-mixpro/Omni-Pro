@@ -64,24 +64,29 @@ async function fetchJsonWithTimeout<T>(url: string): Promise<{ ok: boolean; stat
   }
 }
 
-async function fetchTextWithTimeout(url: string): Promise<{ ok: boolean; status: number; text: string }> {
+async function fetchTextWithTimeout(
+  url: string,
+  extraHeaders?: Record<string, string>,
+  redirectMode: RequestRedirect = 'follow',
+): Promise<{ ok: boolean; status: number; text: string; finalUrl: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
     const res = await fetch(url, {
       signal: controller.signal,
-      redirect: 'follow',
+      redirect: redirectMode,
       headers: {
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
         'User-Agent':
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        ...(extraHeaders ?? {}),
       },
     });
     const text = await res.text().catch(() => '');
-    return { ok: res.ok, status: res.status, text };
+    return { ok: res.ok, status: res.status, text, finalUrl: res.url || url };
   } catch {
-    return { ok: false, status: 0, text: '' };
+    return { ok: false, status: 0, text: '', finalUrl: url };
   } finally {
     clearTimeout(timer);
   }
@@ -128,6 +133,17 @@ export interface PublicProfileScrapeResult {
   bio: string;
 }
 
+function isInstagramLoginOrGenericImage(avatarUrl: string, title: string): boolean {
+  const lowerTitle = title.trim().toLowerCase();
+  if (lowerTitle === 'instagram' || /^login\b.*instagram/i.test(lowerTitle) || /masuk\b.*instagram/i.test(lowerTitle)) {
+    return true;
+  }
+  if (/static\.cdninstagram\.com\/rsrc\.php\//i.test(avatarUrl) || /instagram_logo|ig_logo/i.test(avatarUrl)) {
+    return true;
+  }
+  return false;
+}
+
 /** Parse public HTML meta tags (OG image/title/description + platform public JSON) without login cookies. */
 export function extractPublicProfileFromHtml(platform: string, html: string): PublicProfileScrapeResult {
   const ogImage = readMetaTag(html, 'property', 'og:image') || readMetaTag(html, 'name', 'twitter:image');
@@ -136,7 +152,7 @@ export function extractPublicProfileFromHtml(platform: string, html: string): Pu
 
   let avatarUrl = /^https?:\/\//i.test(ogImage) ? ogImage : '';
   let displayName = ogTitle
-    .replace(/\s*\(@[^)]+\)\s*•\s*Instagram.*$/i, '')
+    .replace(/\s*\(@[^)]+\)\s*[•·-]\s*Instagram.*$/i, '')
     .replace(/\s*\(@[^)]+\)\s*\|\s*TikTok.*$/i, '')
     .replace(/\s*-\s*YouTube$/i, '')
     .trim();
@@ -144,6 +160,17 @@ export function extractPublicProfileFromHtml(platform: string, html: string): Pu
   let channelId: string | null = null;
 
   const p = platform.toLowerCase();
+
+  // Guard against Instagram login wall / generic icon
+  if (p === 'instagram' && (html.includes('/accounts/login/') && !ogDesc.match(/followers?|pengikut/i))) {
+    if (isInstagramLoginOrGenericImage(avatarUrl, ogTitle)) {
+      return { avatarUrl: '', displayName: '', followers: null, channelId: null, bio: '' };
+    }
+  }
+  if (p === 'instagram' && isInstagramLoginOrGenericImage(avatarUrl, ogTitle)) {
+    avatarUrl = '';
+    if (/^(login|masuk|instagram)$/i.test(displayName)) displayName = '';
+  }
 
   // 1. TikTok public rehydration JSON (exact followerCount, avatarMedium, nickname)
   if (p === 'tiktok') {
@@ -301,12 +328,176 @@ export function extractYouTubeChannelRef(account: {
 
 function decodeXmlEntities(text: string): string {
   return text
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : _;
+    })
+    .replace(/&#(\d+);/g, (_, dec: string) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : _;
+    })
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .trim();
+}
+
+export function extractInstagramWebProfileInfo(data: unknown): {
+  avatarUrl: string;
+  displayName: string;
+  followers: number | null;
+  resolvedExternalId: string | null;
+  mediaCount: number | null;
+  bio: string;
+  posts: SyncedPostInput[];
+} | null {
+  if (!data || typeof data !== 'object') return null;
+  const user = (data as { data?: { user?: Record<string, unknown> } })?.data?.user;
+  if (!user || typeof user !== 'object') return null;
+  const followersRaw = (user.edge_followed_by as { count?: number } | undefined)?.count;
+  const mediaObj = user.edge_owner_to_timeline_media as
+    | {
+        count?: number;
+        edges?: Array<{
+          node?: {
+            id?: string;
+            shortcode?: string;
+            display_url?: string;
+            thumbnail_src?: string;
+            taken_at_timestamp?: number;
+            video_view_count?: number;
+            edge_liked_by?: { count?: number };
+            edge_media_preview_like?: { count?: number };
+            edge_media_to_comment?: { count?: number };
+            edge_media_to_caption?: { edges?: Array<{ node?: { text?: string } }> };
+          };
+        }>;
+      }
+    | undefined;
+  const avatarUrl = String(user.profile_pic_url_hd || user.profile_pic_url || '').trim();
+  const displayName = String(user.full_name || user.username || '').trim();
+  const followers = typeof followersRaw === 'number' && Number.isFinite(followersRaw) ? followersRaw : null;
+  const resolvedExternalId = user.id ? String(user.id) : null;
+  const mediaCount = typeof mediaObj?.count === 'number' ? mediaObj.count : null;
+  const bio = String(user.biography || '').slice(0, 260);
+  const posts: SyncedPostInput[] = [];
+  for (const edge of (mediaObj?.edges ?? []).slice(0, 10)) {
+    const node = edge?.node;
+    if (!node?.shortcode) continue;
+    const caption = node.edge_media_to_caption?.edges?.[0]?.node?.text ?? '';
+    posts.push({
+      external_post_id: String(node.id || node.shortcode),
+      published_url: `https://www.instagram.com/p/${node.shortcode}/`,
+      title: caption.split('\n')[0]?.slice(0, 180) ?? '',
+      thumbnail_url: String(node.thumbnail_src || node.display_url || '').slice(0, 1000),
+      published_at: node.taken_at_timestamp ? new Date(node.taken_at_timestamp * 1000).toISOString() : null,
+      views: typeof node.video_view_count === 'number' ? node.video_view_count : null,
+      likes: node.edge_liked_by?.count ?? node.edge_media_preview_like?.count ?? null,
+      comments: node.edge_media_to_comment?.count ?? null,
+    });
+  }
+  if (!avatarUrl && followers === null && !displayName) return null;
+  return { avatarUrl, displayName, followers, resolvedExternalId, mediaCount, bio, posts };
+}
+
+async function scrapeInstagramPublicCloud(account: SyncableAccountRow): Promise<{
+  avatarUrl: string;
+  displayName: string;
+  followers: number | null;
+  resolvedExternalId?: string;
+  mediaCount?: number | null;
+  bio: string;
+  posts?: SyncedPostInput[];
+} | null> {
+  const cleanHandle = (account.handle ?? '').trim().replace(/^@/, '') ||
+    (account.profile_url ?? '').match(/instagram\.com\/([^/?#]+)/i)?.[1] || '';
+  if (!cleanHandle) return null;
+
+  // Tier 2A: Public unauthenticated web_profile_info JSON
+  const endpoints = [
+    `https://www.instagram.com/api/v1/users/web_profile_info/?username=${encodeURIComponent(cleanHandle)}`,
+    `https://i.instagram.com/api/v1/users/web_profile_info/?username=${encodeURIComponent(cleanHandle)}`,
+  ];
+  for (const endpoint of endpoints) {
+    const res = await fetchTextWithTimeout(
+      endpoint,
+      {
+        Accept: '*/*',
+        'x-ig-app-id': '936619743392459',
+        'X-ASBD-ID': '129477',
+        'X-Requested-With': 'XMLHttpRequest',
+        Referer: `https://www.instagram.com/${encodeURIComponent(cleanHandle)}/`,
+      },
+      'manual',
+    );
+    if (res.ok && res.text.trim().startsWith('{')) {
+      try {
+        const parsed = extractInstagramWebProfileInfo(JSON.parse(res.text));
+        if (parsed) {
+          return {
+            avatarUrl: parsed.avatarUrl,
+            displayName: parsed.displayName,
+            followers: parsed.followers,
+            resolvedExternalId: parsed.resolvedExternalId ?? undefined,
+            mediaCount: parsed.mediaCount,
+            bio: parsed.bio,
+            posts: parsed.posts,
+          };
+        }
+      } catch {
+        /* continue fallback */
+      }
+    }
+  }
+
+  // Tier 2B: Link-unfurler crawler UAs (often served clean OG meta without login wall)
+  const profileUrl = `https://www.instagram.com/${encodeURIComponent(cleanHandle)}/`;
+  const crawlerUAs = [
+    'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+    'WhatsApp/2.24.24.79 A',
+  ];
+  for (const ua of crawlerUAs) {
+    const res = await fetchTextWithTimeout(profileUrl, { 'User-Agent': ua }, 'manual');
+    if (res.ok && res.text && !res.finalUrl.includes('/accounts/login')) {
+      const parsed = extractPublicProfileFromHtml('instagram', res.text);
+      if (parsed.avatarUrl || parsed.followers !== null) {
+        return {
+          avatarUrl: parsed.avatarUrl,
+          displayName: parsed.displayName,
+          followers: parsed.followers,
+          bio: parsed.bio,
+        };
+      }
+    }
+  }
+
+  // Tier 2C: Public /embed/ page HTML
+  const embedRes = await fetchTextWithTimeout(
+    `https://www.instagram.com/${encodeURIComponent(cleanHandle)}/embed/`,
+    undefined,
+    'manual',
+  );
+  if (embedRes.ok && embedRes.text) {
+    const picMatch = embedRes.text.match(/"profile_pic_url":"([^"]+)"/i);
+    const nameMatch = embedRes.text.match(/"full_name":"([^"]+)"/i);
+    const followersMatch =
+      embedRes.text.match(/"followers_count":(\d+)/i) ??
+      embedRes.text.match(/"edge_followed_by":\{"count":(\d+)\}/i);
+    const avatarUrl = picMatch?.[1] ? picMatch[1].replace(/\\u0026/g, '&').replace(/\\\//g, '/') : '';
+    const followers = followersMatch?.[1] ? Number(followersMatch[1]) : null;
+    if (avatarUrl || followers !== null) {
+      return {
+        avatarUrl,
+        displayName: nameMatch?.[1] ? decodeXmlEntities(nameMatch[1]) : cleanHandle,
+        followers,
+        bio: '',
+      };
+    }
+  }
+
+  return null;
 }
 
 /** 0-unit YouTube Atom RSS parser (feeds/videos.xml?channel_id=UC...). */
@@ -550,26 +741,29 @@ export async function syncInstagramAccount(account: SyncableAccountRow): Promise
     }
   }
 
-  // Public unauthenticated OG meta scrape fallback (foto profil + jumlah follower dari meta publik)
-  const scraped = await scrapePublicProfileAccount(account);
+  // Tier 2: Multi-strategy unauthenticated public IG profile scrape (web_profile_info -> crawler OG -> /embed/)
+  const scraped = await scrapeInstagramPublicCloud(account);
   if (scraped && (scraped.avatarUrl || scraped.followers !== null)) {
     return {
       syncSource: 'meta_graph',
       status: 'ok',
+      resolvedExternalId: scraped.resolvedExternalId,
       followers: scraped.followers,
+      posts: scraped.posts,
       meta: {
         avatar_url: scraped.avatarUrl,
         display_name: scraped.displayName,
         followers: scraped.followers,
+        media_count: scraped.mediaCount ?? null,
         bio: scraped.bio,
       },
     };
   }
 
   return {
-    syncSource: 'manual',
+    syncSource: 'local_worker',
     status: 'manual',
-    error: 'Profil publik IG dibatasi sementara oleh Instagram. Pasang META_IG_ACCESS_TOKEN di Vercel atau catat metrik manual.',
+    error: 'IP cloud dibatasi Instagram. Jalankan Local PC Worker (sync_social_accounts.py) dari PC Anda atau pasang META_IG_ACCESS_TOKEN.',
   };
 }
 

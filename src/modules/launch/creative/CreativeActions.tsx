@@ -407,7 +407,7 @@ export function CreativeTaskDetail({ taskId, userId, canEdit, onClose, onChanged
         <Label title="Apa yang harus direvisi?"><textarea className={field} name="note" rows={3} maxLength={1000} required /></Label>
       </Editor>}
       {action === 'publish' && <Editor title="Bukti publikasi aktual" onCancel={() => setAction(null)} onSaved={() => {
-        setAction(null); setNotice('Bukti tayang tersimpan. Anda bisa mencatat akun lain.'); refresh();
+        setAction(null); setNotice('Bukti tayang tersimpan. Anda bisa mencatat akun lain.'); void task.refetch(); refresh();
       }} onSave={data => {
         const account = String(data.get('account') ?? '');
         const time = String(data.get('time') ?? '');

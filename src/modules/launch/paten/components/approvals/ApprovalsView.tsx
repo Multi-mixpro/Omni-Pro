@@ -57,8 +57,12 @@ export const ApprovalsView: React.FC<ApprovalsViewProps> = ({
     setDecisionNote('');
   };
 
+  const activeRequestArticleId = articles.some((a) => a.id === requestArticleId)
+    ? requestArticleId
+    : (articles[0]?.id ?? '');
+
   const handleCreateRequest = () => {
-    const article = articles.find((item) => item.id === requestArticleId);
+    const article = articles.find((item) => item.id === activeRequestArticleId) ?? articles[0];
     if (!article || !requestNote.trim()) return;
     onCreateApproval({
       id: crypto.randomUUID(),

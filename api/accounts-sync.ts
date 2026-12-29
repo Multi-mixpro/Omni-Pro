@@ -45,7 +45,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .eq('is_active', true)
         .limit(100);
       if (scope === 'local') {
-        query = query.in('platform', ['tiktok', 'youtube']);
+        query = query.in('platform', ['tiktok', 'youtube', 'instagram']);
       }
       const { data, error } = await query;
       if (error) return res.status(500).json({ error: error.message });

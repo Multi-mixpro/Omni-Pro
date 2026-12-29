@@ -20,6 +20,7 @@ import {
   Settings,
   LogOut,
   Smartphone,
+  Sparkles,
 } from 'lucide-react';
 import { BusinessUnit } from '../../types';
 import { useWorkspaceUnits } from '../../../data/businessWorkspace';
@@ -143,17 +144,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           )}
         </button>
 
-        {/* Center Prominent Elevated Add Button */}
+        {/* Center Inline Add Button */}
         {canCreate && (
-          <div className="-mt-4">
-            <button
-              onClick={onOpenQuickCreate}
-              className="w-11 h-11 rounded-full bg-slate-950 text-white flex items-center justify-center shadow-md hover:scale-105 active:scale-95 transition-transform"
-              title="Tambah Artikel"
-            >
-              <Plus className="w-5 h-5 stroke-[3]" />
-            </button>
-          </div>
+          <button
+            onClick={onOpenQuickCreate}
+            className="w-10 h-10 rounded-xl bg-[#087E79] text-white flex items-center justify-center shadow-sm hover:bg-[#066864] active:scale-95 transition-transform"
+            title="Tambah Artikel"
+          >
+            <Plus className="w-5 h-5 stroke-[2.5]" />
+          </button>
         )}
 
         {/* Tasks */}
@@ -243,6 +242,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
             {/* Navigation Grid */}
             <div className="grid grid-cols-2 gap-1.5 mt-2">
+              {canSwitchWorkspace && (
+                <Link
+                  to="/launch/app/creative"
+                  onClick={() => setShowMoreSheet(false)}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-700"
+                >
+                  <Sparkles className="w-4 h-4" /> Creative Hub &amp; AI
+                </Link>
+              )}
               {canSwitchWorkspace && <Link to="/launch/app" className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold">
                 <Layers className="w-4 h-4" /> Pilih ruang kerja
               </Link>}
