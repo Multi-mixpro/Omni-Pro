@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, LayoutGrid, RefreshCw, Sparkles, Table2 } from 'lucide-react';
+import { ExternalLink, LayoutGrid, Link2, RefreshCw, Sparkles, Table2 } from 'lucide-react';
 import { useWorkspaceUnits, type WorkspaceUnit } from '../data/businessWorkspace';
 import { button, Editor, errorText, field, Label, Options, People, primary } from './CreativeForms';
 import { channelActivations, channelPlatforms, channelStatus, metrics } from './channelRepository';
+import { parseProfileUrl, parseProfileUrlBatch } from './profileUrlParser';
 import {
   accounts,
   accountSnapshots,
@@ -468,6 +469,93 @@ export function CreativeAccounts({
   const [viewMode, setViewMode] = useState<'matrix' | 'cards'>('matrix');
   const [patchError, setPatchError] = useState('');
   const [syncNotice, setSyncNotice] = useState('');
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkUnit, setBulkUnit] = useState(unit !== 'all' && unit !== 'unassigned' ? unit : '');
+  const [bulkText, setBulkText] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  // Controlled fields for single-account editor so pasting a profile URL auto-fills Platform, Handle & Channel ID
+  const [draftPlatform, setDraftPlatform] = useState<SocialAccount['platform']>('instagram');
+  const [draftHandle, setDraftHandle] = useState('');
+  const [draftUrl, setDraftUrl] = useState('');
+  const [draftExternalId, setDraftExternalId] = useState('');
+  const [detectedHint, setDetectedHint] = useState('');
+
+  const openAccountEditor = (target: SocialAccount | 'new') => {
+    setEditor(target);
+    setBulkOpen(false);
+    setDetectedHint('');
+    if (target === 'new') {
+      setDraftPlatform('instagram');
+      setDraftHandle('');
+      setDraftUrl('');
+      setDraftExternalId('');
+    } else {
+      setDraftPlatform(target.platform);
+      setDraftHandle(target.handle);
+      setDraftUrl(target.profile_url ?? '');
+      setDraftExternalId(target.external_account_id ?? '');
+    }
+  };
+
+  const handleProfileUrlChange = (rawValue: string) => {
+    setDraftUrl(rawValue);
+    const parsed = parseProfileUrl(rawValue);
+    if (parsed) {
+      if (editor === 'new') setDraftPlatform(parsed.platform);
+      if (!draftHandle || editor === 'new') setDraftHandle(parsed.handle);
+      if (parsed.externalAccountId) setDraftExternalId(parsed.externalAccountId);
+      setDetectedHint(`Terdeteksi otomatis: ${channelPlatforms[parsed.platform]} · ${parsed.handle}`);
+    } else {
+      setDetectedHint('');
+    }
+  };
+
+  const parsedBulk = useMemo(() => parseProfileUrlBatch(bulkText), [bulkText]);
+
+  const handleBulkImport = async () => {
+    const targetUnit = bulkUnit || (unit !== 'all' && unit !== 'unassigned' ? unit : '');
+    if (!targetUnit || !parsedBulk.length) {
+      setPatchError('Pilih unit bisnis dan tempel minimal 1 tautan profil IG / TikTok / YouTube yang valid.');
+      return;
+    }
+    setBulkBusy(true);
+    setPatchError('');
+    setSyncNotice('');
+    let created = 0;
+    let skipped = 0;
+    for (const item of parsedBulk) {
+      try {
+        await saveAccount({
+          business_unit_id: targetUnit,
+          platform: item.platform,
+          handle: item.handle,
+          profile_url: item.profileUrl,
+          external_account_id: item.externalAccountId,
+          owner_id: null,
+          is_active: true,
+          niche_pillar: '',
+          voice_persona: '',
+          daily_post_quota: 1,
+          account_stage: 'warmup',
+          monetization_goal: 'brand_traffic',
+        });
+        created += 1;
+      } catch {
+        skipped += 1;
+      }
+    }
+    setBulkBusy(false);
+    setBulkText('');
+    setBulkOpen(false);
+    setSyncNotice(
+      `Impor selesai: ${created} akun ditambahkan${skipped ? `, ${skipped} dilewati (sudah ada)` : ''}. Menjalankan auto-sync…`,
+    );
+    void client.invalidateQueries({ queryKey: ['creative', userId, 'accounts'] });
+    if (created > 0) {
+      syncMutation.mutate(undefined);
+    }
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -589,9 +677,22 @@ export function CreativeAccounts({
               </button>
             )}
             {canEdit && unit !== 'unassigned' && (
-              <button className={`${primary} !text-xs`} onClick={() => setEditor('new')}>
-                + Tambah akun
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={`${bulkOpen ? primary : button} !text-xs`}
+                  onClick={() => {
+                    setBulkOpen((prev) => !prev);
+                    setEditor(null);
+                    if (!bulkUnit && unit !== 'all') setBulkUnit(unit);
+                  }}
+                >
+                  <Link2 size={13} /> Impor Link Profil
+                </button>
+                <button className={`${primary} !text-xs`} onClick={() => openAccountEditor('new')}>
+                  + Tambah akun
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -673,10 +774,69 @@ export function CreativeAccounts({
         )}
         {patchError && <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">{patchError}</p>}
 
+        {bulkOpen && canEdit && (
+          <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 dark:border-indigo-500/30 dark:bg-indigo-950/20">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Impor Cepat dari Link Profil (Auto-Deteksi Platform &amp; Handle)
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Tempel link profil IG, TikTok, YouTube (@handle atau /channel/UC...), Threads, atau X — 1 link per baris.
+                </p>
+              </div>
+              <select
+                aria-label="Unit bisnis impor"
+                className={`${field} !w-auto !h-8 !py-1 !text-xs`}
+                value={bulkUnit || (unit !== 'all' && unit !== 'unassigned' ? unit : '')}
+                onChange={(e) => setBulkUnit(e.target.value)}
+              >
+                <option value="">Pilih unit bisnis…</option>
+                {units.data?.filter((item) => item.is_active).map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </div>
+            <textarea
+              rows={3}
+              className={`${field} font-mono text-xs`}
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              placeholder={'https://www.instagram.com/ggsupply.id/\nhttps://www.tiktok.com/@ggsupply.id\nhttps://www.tiktok.com/@baksoujobogor\nhttps://www.youtube.com/@BaksoUjoBogor'}
+            />
+            {parsedBulk.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {parsedBulk.map((item) => (
+                  <span
+                    key={`${item.platform}:${item.handle}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-800 dark:border-indigo-500/40 dark:bg-slate-900 dark:text-indigo-200"
+                  >
+                    <span className="uppercase text-[10px] text-slate-400">{item.platform}</span>
+                    <span>{item.handle}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" className={`${button} !text-xs`} onClick={() => setBulkOpen(false)}>
+                Batal
+              </button>
+              <button
+                type="button"
+                className={`${primary} !text-xs`}
+                disabled={bulkBusy || !parsedBulk.length}
+                onClick={() => void handleBulkImport()}
+              >
+                {bulkBusy ? 'Mengimpor…' : `Impor ${parsedBulk.length} Akun & Sync`}
+              </button>
+            </div>
+          </div>
+        )}
+
         {editor && (
           <Editor
             key={row?.id ?? 'new'}
-            title={row ? 'Edit akun kanal' : 'Akun kanal baru'}
+            title={row ? 'Edit akun kanal' : 'Akun kanal baru (Auto-Deteksi Link Profil)'}
             onCancel={() => setEditor(null)}
             onSaved={() => {
               setEditor(null);
@@ -684,17 +844,18 @@ export function CreativeAccounts({
             }}
             onSave={(data) => {
               const input = value(data, 'url');
-              const url = safeOutputUrl(input);
+              const parsed = parseProfileUrl(input);
+              const url = safeOutputUrl(parsed?.profileUrl || input);
               if (input && !url) throw new Error('Gunakan URL profil HTTP atau HTTPS yang valid.');
               const quotaRaw = Number(value(data, 'daily_post_quota') || '1');
               const quota = Number.isFinite(quotaRaw) ? Math.min(Math.max(Math.round(quotaRaw), 0), 20) : 1;
               return saveAccount(
                 {
                   business_unit_id: row?.business_unit_id ?? value(data, 'unit'),
-                  handle: value(data, 'handle'),
-                  platform: (row?.platform ?? value(data, 'platform')) as SocialAccount['platform'],
+                  handle: value(data, 'handle') || parsed?.handle || '',
+                  platform: (row?.platform ?? value(data, 'platform') ?? parsed?.platform ?? 'instagram') as SocialAccount['platform'],
                   profile_url: url,
-                  external_account_id: value(data, 'external_account_id'),
+                  external_account_id: value(data, 'external_account_id') || parsed?.externalAccountId || '',
                   owner_id: value(data, 'person') || null,
                   is_active: data.has('active'),
                   niche_pillar: value(data, 'niche_pillar'),
@@ -707,6 +868,22 @@ export function CreativeAccounts({
               );
             }}
           >
+            <div className="sm:col-span-2">
+              <Label title="Tempel Link Profil (otomatis deteksi Platform, Handle & Channel ID)">
+                <input
+                  name="url"
+                  className={field}
+                  type="url"
+                  maxLength={1024}
+                  value={draftUrl}
+                  onChange={(e) => handleProfileUrlChange(e.target.value)}
+                  placeholder="https://www.instagram.com/baksoujobogor/ atau https://www.tiktok.com/@ggsupply.id"
+                />
+              </Label>
+              {detectedHint && (
+                <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">✓ {detectedHint}</p>
+              )}
+            </div>
             {!row && (
               <Label title="Unit bisnis">
                 <select name="unit" className={field} defaultValue={unit !== 'all' ? unit : ''} required>
@@ -717,19 +894,39 @@ export function CreativeAccounts({
                 </select>
               </Label>
             )}
-            {!row && <Label title="Platform"><select name="platform" className={field}><Options values={channelPlatforms} /></select></Label>}
-            <Label title="Handle / nama akun"><input name="handle" className={field} maxLength={100} required defaultValue={row?.handle} /></Label>
-            <Label title="Tautan profil"><input name="url" className={field} type="url" maxLength={1024} defaultValue={row?.profile_url} /></Label>
+            {!row && (
+              <Label title="Platform">
+                <select
+                  name="platform"
+                  className={field}
+                  value={draftPlatform}
+                  onChange={(e) => setDraftPlatform(e.target.value as SocialAccount['platform'])}
+                >
+                  <Options values={channelPlatforms} />
+                </select>
+              </Label>
+            )}
+            <Label title="Handle / nama akun">
+              <input
+                name="handle"
+                className={field}
+                maxLength={100}
+                required
+                value={draftHandle}
+                onChange={(e) => setDraftHandle(e.target.value)}
+              />
+            </Label>
             <Label title="ID Kanal Auto-Sync (Opsional)">
               <input
                 name="external_account_id"
                 className={field}
                 maxLength={120}
-                defaultValue={row?.external_account_id ?? ''}
+                value={draftExternalId}
+                onChange={(e) => setDraftExternalId(e.target.value)}
                 placeholder="YouTube Channel ID (UC...) atau IG Business ID"
               />
             </Label>
-            <Label title="Niche / Pilar Konten"><input name="niche_pillar" className={field} maxLength={80} defaultValue={row?.niche_pillar ?? ''} placeholder="Bakso Ujo Stealth / Alur Film / Edukasi 3D" /></Label>
+            <Label title="Niche / Pilar Konten"><input name="niche_pillar" className={field} maxLength={80} defaultValue={row?.niche_pillar ?? ''} placeholder="Bakso Ujo Stealth / Review Makanan / BTS Pola" /></Label>
             <Label title="Persona Suara VO (Eleven v4)"><input name="voice_persona" className={field} maxLength={60} defaultValue={row?.voice_persona ?? ''} placeholder="Daniel / Chris / Alice / Bella" /></Label>
             <Label title="Kuota Posting / Hari"><input name="daily_post_quota" className={field} type="number" min={0} max={20} defaultValue={row?.daily_post_quota ?? 1} /></Label>
             <Label title="Fase Akun"><select name="account_stage" className={field} defaultValue={row?.account_stage ?? 'warmup'}><Options values={accountStages} /></select></Label>
@@ -856,7 +1053,7 @@ export function CreativeAccounts({
                             Performa
                           </button>
                           {canEdit && (
-                            <button type="button" className={`${button} !px-2.5 !py-1 !text-xs`} onClick={() => setEditor(item)}>
+                            <button type="button" className={`${button} !px-2.5 !py-1 !text-xs`} onClick={() => openAccountEditor(item)}>
                               Edit
                             </button>
                           )}
@@ -895,7 +1092,7 @@ export function CreativeAccounts({
                     <button className={`${button} !text-xs`} onClick={() => setSelected(item.id)}>
                       Performa &amp; Feed
                     </button>
-                    {canEdit && <button className={`${button} !text-xs`} onClick={() => setEditor(item)}>Edit</button>}
+                    {canEdit && <button className={`${button} !text-xs`} onClick={() => openAccountEditor(item)}>Edit</button>}
                     {safeOutputUrl(item.profile_url) && (
                       <a className={`${button} !text-xs`} href={safeOutputUrl(item.profile_url)} target="_blank" rel="noopener noreferrer">
                         Profil ↗

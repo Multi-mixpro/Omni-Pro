@@ -277,14 +277,30 @@ export async function syncYouTubeAccount(account: SyncableAccountRow): Promise<A
     };
   }
 
-  // Path B: 0-unit YouTube RSS Fallback (works with zero API key if Channel ID UC... is set!)
-  if (ref.channelId) {
-    const rssUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(ref.channelId)}`;
+  // Path B: 0-unit YouTube RSS Fallback (auto-resolves UC... Channel ID even from @handle with zero API key!)
+  let resolvedChannelId = ref.channelId;
+  if (!resolvedChannelId && ref.handle) {
+    const pageUrl = `https://www.youtube.com/${encodeURIComponent(ref.handle)}`;
+    const pageRes = await fetchTextWithTimeout(pageUrl);
+    if (pageRes.ok && pageRes.text) {
+      const m =
+        pageRes.text.match(/"externalId":"(UC[\w-]{18,30})"/) ??
+        pageRes.text.match(/channel_id=(UC[\w-]{18,30})/) ??
+        pageRes.text.match(/https:\/\/www\.youtube\.com\/channel\/(UC[\w-]{18,30})/);
+      if (m?.[1]) {
+        resolvedChannelId = m[1];
+      }
+    }
+  }
+
+  if (resolvedChannelId) {
+    const rssUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(resolvedChannelId)}`;
     const rssRes = await fetchTextWithTimeout(rssUrl);
     if (!rssRes.ok || !rssRes.text.includes('<feed')) {
       return {
         syncSource: 'youtube_rss',
         status: 'error',
+        resolvedExternalId: resolvedChannelId,
         error: `Gagal membaca RSS YouTube (${rssRes.status}). Tambahkan YOUTUBE_API_KEY di Vercel untuk metrik subscriber lengkap.`,
       };
     }
@@ -293,7 +309,7 @@ export async function syncYouTubeAccount(account: SyncableAccountRow): Promise<A
     return {
       syncSource: 'youtube_rss',
       status: 'ok',
-      resolvedExternalId: ref.channelId,
+      resolvedExternalId: resolvedChannelId,
       views: totalRecentViews > 0 ? totalRecentViews : null,
       posts,
       meta: { mode: 'rss_fallback', recent_posts: posts.length },
@@ -303,7 +319,7 @@ export async function syncYouTubeAccount(account: SyncableAccountRow): Promise<A
   return {
     syncSource: 'manual',
     status: 'manual',
-    error: 'Tambahkan YOUTUBE_API_KEY di Vercel atau isi Channel ID (UC...) pada akun untuk auto-sync YouTube.',
+    error: 'Pastikan URL profil YouTube (@handle atau /channel/UC...) valid agar bisa auto-sync.',
   };
 }
 
