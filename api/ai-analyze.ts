@@ -11,6 +11,10 @@
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
+  collectContentPerformanceDigest,
+  formatContentPerformanceTelegramHtml,
+} from '../server/contentPerformanceReport.js';
+import {
   authorizeCreativeCaller,
   collectCreativeSnapshot,
   createRenderJobRecord,
@@ -24,9 +28,11 @@ import {
   draftArticleBriefWithGemini,
   draftProductSpecWithGemini,
   generateVideoScript,
+  researchContentTopicsWithGemini,
   scoreReferenceIdea,
   type PerformanceAnalysisResult,
 } from '../server/geminiCreative.js';
+import { syncCloudAccounts } from '../server/socialSync.js';
 import { broadcastToAllowedChats, escapeHtml } from '../server/telegramBot.js';
 import { resolveVideoReferenceMetadata } from '../server/urlMetadata.js';
 
@@ -229,6 +235,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
         return res.status(200).json({ ok: true, delivery });
       }
+      if (kind === 'content_performance') {
+        const unitId = req.body?.business_unit_id ? String(req.body.business_unit_id) : null;
+        const windowHours = Number(req.body?.window_hours) || 6;
+        if (req.body?.sync_first === true) {
+          await syncCloudAccounts(caller.admin, { unitId, timeoutBudgetMs: 18_000 }).catch(() => null);
+        }
+        const digest = await collectContentPerformanceDigest(caller.admin, { unitId, windowHours });
+        const html = formatContentPerformanceTelegramHtml(digest);
+        const delivery = await broadcastToAllowedChats(html);
+        await logAiReportSafe(caller.admin, {
+          business_unit_id: unitId,
+          report_kind: 'digest',
+          source_channel: 'web',
+          summary: `Laporan Performa Konten (${digest.totalPostsTracked} konten, ${digest.newUploadsInWindow.length} baru/${windowHours}j)`,
+          payload: {
+            totals: digest.totals,
+            new_uploads: digest.newUploadsInWindow.length,
+            window_hours: windowHours,
+          },
+        });
+        return res.status(200).json({ ok: true, delivery, digest });
+      }
+
       if (kind === 'performance' && req.body?.analysis) {
         const analysis = req.body.analysis as PerformanceAnalysisResult;
         const lines = [
@@ -264,6 +293,45 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ]),
       });
       return res.status(200).json({ ok: true, delivery });
+    }
+
+    if (action === 'research_content') {
+      const query = String(req.body?.query ?? '').trim();
+      if (!query) {
+        return res.status(400).json({ error: 'Isi topik, produk, atau kata kunci riset terlebih dahulu.' });
+      }
+      const platformRaw = String(req.body?.platform ?? 'all').trim().toLowerCase();
+      const platform = (['tiktok', 'instagram', 'youtube', 'all'].includes(platformRaw)
+        ? platformRaw
+        : 'all') as 'tiktok' | 'instagram' | 'youtube' | 'all';
+      const goalRaw = String(req.body?.goal ?? 'viral_reach').trim().toLowerCase();
+      const goal = (['viral_reach', 'conversion', 'education', 'authority'].includes(goalRaw)
+        ? goalRaw
+        : 'viral_reach') as 'viral_reach' | 'conversion' | 'education' | 'authority';
+
+      const result = await researchContentTopicsWithGemini({
+        query: query.slice(0, 240),
+        businessUnit: String(req.body?.business_unit ?? '').trim() || undefined,
+        themeBlueprint: String(req.body?.theme_blueprint ?? '').trim() || undefined,
+        platform,
+        goal,
+        existingReferenceUrl: String(req.body?.reference_url ?? '').trim() || undefined,
+      });
+
+      await logAiReportSafe(caller.admin, {
+        report_kind: 'idea_score',
+        source_channel: 'web',
+        summary: `Riset Konten (${result.used_live_web_search ? 'Live Web + AI' : 'AI'}): ${query.slice(0, 90)}`,
+        payload: {
+          query,
+          ideas_count: result.reference_ideas.length,
+          sources_count: result.grounding_sources.length,
+          used_live_web_search: result.used_live_web_search,
+        },
+        business_unit_id: req.body?.business_unit_id ? String(req.body.business_unit_id) : null,
+      });
+
+      return res.status(200).json({ ok: true, result });
     }
 
     if (action === 'draft_product_spec') {

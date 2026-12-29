@@ -254,6 +254,46 @@ export async function syncedPosts(accountId: string, page: number, signal: Abort
   return (data ?? []) as SyncedPost[];
 }
 
+export type SyncedPostWithAccount = SyncedPost & {
+  account_handle: string;
+  business_unit_id: string | null;
+};
+
+export async function allSyncedPosts(
+  unit: string,
+  signal: AbortSignal,
+  limit = 120,
+): Promise<{ accounts: SocialAccount[]; posts: SyncedPostWithAccount[] }> {
+  const accList = await accounts(unit, 0, signal, true);
+  if (!accList.length) return { accounts: [], posts: [] };
+
+  const accMap = new Map(accList.map((a) => [a.id, a]));
+  const ids = accList.map((a) => a.id);
+
+  const { data, error } = await supabase
+    .from('creative_synced_posts')
+    .select('id,account_id,external_post_id,platform,published_url,title,thumbnail_url,published_at,views,likes,comments,shares,sync_source,synced_at')
+    .in('account_id', ids)
+    .order('published_at', { ascending: false, nullsFirst: false })
+    .limit(limit)
+    .abortSignal(signal);
+
+  if (error) {
+    if (isMissingTableError(error)) return { accounts: accList, posts: [] };
+    throw error;
+  }
+
+  const posts: SyncedPostWithAccount[] = ((data ?? []) as SyncedPost[]).map((p) => {
+    const acc = accMap.get(p.account_id);
+    return {
+      ...p,
+      account_handle: acc?.handle ?? '@akun',
+      business_unit_id: acc?.business_unit_id ?? null,
+    };
+  });
+  return { accounts: accList, posts };
+}
+
 export interface CloudSyncResponse {
   ok: true;
   total: number;

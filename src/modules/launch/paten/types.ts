@@ -187,6 +187,13 @@ export interface ArticleBOMItem {
   isCustomOverride?: boolean;
   isCustomPrice?: boolean;
   overrideReason?: string;
+  /** Material Knowledge fields (digunakan pada fase riset bahan tanpa harus input harga terlebih dahulu). */
+  composition?: string;
+  gsmOrWeight?: string;
+  handfeelOrFinish?: string;
+  widthSpec?: string;
+  shrinkageNote?: string;
+  technicalNote?: string;
 }
 
 export interface MeasurementField {
@@ -285,12 +292,52 @@ export type EmbroideryTechnique =
   | 'Bordir 3D Timbul'
   | 'Bordir Chainstitch'
   | 'Bordir Appliqué / Towel'
+  | 'Patch Rubber / PVC'
+  | 'Patch Woven / Leather'
   | 'Sablon Plastisol'
   | 'Sablon Rubber / Waterbased'
   | 'Sablon High-Density / Puff'
   | 'Sablon DTF / Heat Transfer'
   | 'Woven / Rubber / Leather Patch'
   | 'Lainnya';
+
+export type RecommendationKind = 'colorway' | 'embellishment' | 'material';
+export type RecommendationStatus = 'pending' | 'accepted' | 'rejected';
+
+export interface ArticleRecommendationItem {
+  id: string;
+  kind: RecommendationKind;
+  status: RecommendationStatus;
+  createdAt: string;
+  source: 'gemini_ai' | 'manual';
+  title: string;
+  rationale: string;
+  /** Sisi yang terkait (depan, belakang, lengan kiri, lengan kanan, dalam, trims). */
+  sideKey?: SideBriefKey;
+  colorwayPayload?: {
+    code: string;
+    name: string;
+    hex: string;
+    secondaryHex?: string;
+    comboPartsNote?: string;
+    pantone?: string;
+  };
+  embellishmentPayload?: Omit<EmbroideryArtworkSpec, 'id'>;
+  materialPayload?: {
+    materialName: string;
+    group: MaterialMaster['group'];
+    usageArea: string;
+    composition: string;
+    gsmOrWeight: string;
+    handfeelOrFinish: string;
+    widthSpec: string;
+    netConsumption: number;
+    consumptionUnit: string;
+    wastePercent: number;
+    shrinkageNote?: string;
+    technicalNote?: string;
+  };
+}
 
 export interface EmbroideryArtworkSpec {
   id: string;
@@ -539,6 +586,7 @@ export interface Article {
   sizeChart: SizeChartRow[];
   patternSpecification?: PatternSpecification;
   embroiderySpecs?: EmbroideryArtworkSpec[];
+  aiRecommendations?: ArticleRecommendationItem[];
   sampleIterations: SampleIteration[];
 
   // Costing

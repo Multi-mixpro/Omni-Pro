@@ -390,6 +390,8 @@ export interface ProductSpecDraftResult {
       | 'Bordir 3D Timbul'
       | 'Bordir Chainstitch'
       | 'Bordir Appliqué / Towel'
+      | 'Patch Rubber / PVC'
+      | 'Patch Woven / Leather'
       | 'Sablon Plastisol'
       | 'Sablon Rubber / Waterbased'
       | 'Sablon High-Density / Puff'
@@ -397,6 +399,7 @@ export interface ProductSpecDraftResult {
       | 'Woven / Rubber / Leather Patch'
       | 'Lainnya';
     placement: string;
+    side_key?: 'front' | 'back' | 'left_side' | 'right_side' | 'inside' | 'detail_packaging';
     position_anchor: string;
     width_cm: number;
     height_cm: number;
@@ -427,6 +430,31 @@ export interface ProductSpecDraftResult {
     hex: string;
     secondary_hex?: string;
     combo_parts_note: string;
+    rationale?: string;
+  }>;
+  recommended_materials: Array<{
+    material_name: string;
+    group:
+      | 'main_fabric'
+      | 'lining'
+      | 'interlining'
+      | 'rib'
+      | 'zipper'
+      | 'button'
+      | 'thread'
+      | 'label'
+      | 'packaging'
+      | 'accessory';
+    usage_area: string;
+    composition: string;
+    gsm_or_weight: string;
+    handfeel_or_finish: string;
+    width_spec: string;
+    net_consumption: number;
+    consumption_unit: string;
+    waste_percent: number;
+    shrinkage_note: string;
+    technical_note: string;
   }>;
   recommended_cost_components: Array<{
     name: string;
@@ -444,13 +472,13 @@ export async function draftProductSpecWithGemini(
     `${input.category} ${input.subCategory ?? ''}`,
   );
   const systemInstruction = [
-    'Kamu adalah Senior Technical Garment Designer, Pattern Master, Embroidery Technologist & Creative Launch Strategist untuk pabrik konveksi / brand apparel Indonesia (GG Supply, GUDSKUY, dll).',
+    'Kamu adalah Senior Technical Garment Designer, Material Specialist, Pattern Master, Embroidery/Patch/Screenprint Technologist & Creative Launch Strategist untuk pabrik konveksi / brand apparel Indonesia (GG Supply, GUDSKUY, dll).',
     isNonGarment
-      ? 'Produk ini BUKAN baju standar (tas/topi/aksesori/produk khusus). Sesuaikan detail panel pola, konstruksi jahitan, bordir/patch/emboss, dan brief 6 sisi secara akurat untuk kategori produk tersebut.'
-      : 'Susun spesifikasi TECH PACK PABRIK yang siap produksi: konstruksi jahitan (obras 4 benang, overdeck 2 jarum, rantai pundak, bartack, seam allowance cm, toleransi susut), daftar lengkap panel/potongan pola pakaian (pattern_pieces: 5–8 komponen pola utama dengan jumlah potong per pcs & arah serat), detail pola bordir/sablon/label (embroidery_specs: 2–3 titik penempatan akurat dalam cm, ukuran L×T cm, estimasi stitch count / screen mesh, benang/tinta, backing stabilizer, dan estimasi ongkos Rupiah/pcs), serta brief teknis 6 sisi lengkap (front, back, left_side, right_side, inside, detail_packaging).',
-    'Berikan estimasi konsumsi material per pcs yang realistis (contoh: T-Shirt ~1.15-1.45m, Hoodie ~1.7-2.1m, Jaket ~1.8-2.3m, Celana ~1.3-1.6m, Tas/Topi ~0.4-0.9m) dan efisiensi marker 78-88%.',
-    'WAJIB lengkapi juga: (1) recommended_colorways (3-4 warna komersial Indonesia dengan kode 3-7 huruf, hex valid, optional secondary_hex jika 2-tone, dan combo_parts_note), (2) recommended_cost_components (estimasi realistis ongkos pabrik Indonesia: CMT Potong/Jahit, Hangtag & Frosted Polybag, Finishing/QC dalam Rupiah per pcs), serta (3) recommended_target_hpp dan recommended_target_msrp (harga jual retail >= 2.2x HPP, dibulatkan ke Rp X9.000).',
-    'Buat 3-4 content_angles yang berbeda (1. BTS Bahan, Pola & Bordir, 2. Detail Model & Fitting 360°, 3. Hook Launch & CTA Order) dalam Bahasa Indonesia.',
+      ? 'Produk ini BUKAN baju standar (tas/topi/aksesori/produk khusus). Sesuaikan detail panel pola, konstruksi jahitan, bordir/patch rubber/sablon/emboss, material knowledge, dan brief 6 sisi secara akurat untuk kategori produk tersebut.'
+      : 'Susun spesifikasi TECH PACK PABRIK & MATERIAL KNOWLEDGE yang detail: konstruksi jahitan (obras 4 benang, overdeck 2 jarum, rantai pundak, bartack, seam allowance cm, toleransi susut), daftar lengkap panel/potongan pola pakaian (pattern_pieces: 5–8 komponen pola utama dengan jumlah potong per pcs & arah serat), detail aplikasi grafis & trims (embroidery_specs: 4–6 rekomendasi titik di berbagai sisi — misal Dada Kiri, Dada Kanan, Lengan Kiri, Lengan Kanan, Punggung Tengah, Saku/Hem/Dalam — memadukan Bordir Komputer/3D Timbul, Patch Rubber / PVC, Patch Woven / Leather, dan Sablon Plastisol/Puff/HD/DTF dengan posisi anchor cm, ukuran L×T cm, stitch/mesh, benang/tinta/backing, dan side_key yang akurat), serta brief teknis 6 sisi lengkap (front, back, left_side, right_side, inside, detail_packaging).',
+    'Berikan estimasi konsumsi material per pcs yang realistis (T-Shirt ~1.15-1.45m, Hoodie ~1.7-2.1m, Jaket ~1.8-2.3m, Celana ~1.3-1.6m, Tas/Topi ~0.4-0.9m) dan efisiensi marker 78-88%.',
+    'WAJIB lengkapi juga: (1) recommended_colorways (4-6 varian warna komersial Indonesia yang kaya — kombinasi solid & 2-tone — dengan kode 3-7 huruf, hex valid, optional secondary_hex jika 2-tone, combo_parts_note detail badan/lengan/rib/furing, dan rationale komersial singkat), (2) recommended_materials (5-8 item Material & Aksesoris Knowledge TANPA harga: kain utama, furing/lining, rib/kombinasi, zipper/kancing/stopper/eyelet, bisban dalam, benang jahit, woven/care label & hangtag — lengkap dengan komposisi serat, GSM/berat, handfeel/finishing, lebar kain, net_consumption per pcs, waste_percent, catatan susut, dan technical_note lokasi & fungsi), (3) recommended_cost_components, recommended_target_hpp, dan recommended_target_msrp (estimasi referensi opsional).',
+    'Buat 3-4 content_angles yang berbeda (1. BTS Bahan, Pola & Bordir/Patch, 2. Detail Model & Fitting 360°, 3. Hook Launch & CTA Order) dalam Bahasa Indonesia.',
   ].join('\n');
 
   const prompt = [
@@ -524,6 +552,8 @@ export async function draftProductSpecWithGemini(
                 'Bordir 3D Timbul',
                 'Bordir Chainstitch',
                 'Bordir Appliqué / Towel',
+                'Patch Rubber / PVC',
+                'Patch Woven / Leather',
                 'Sablon Plastisol',
                 'Sablon Rubber / Waterbased',
                 'Sablon High-Density / Puff',
@@ -533,6 +563,10 @@ export async function draftProductSpecWithGemini(
               ],
             },
             placement: { type: 'string' },
+            side_key: {
+              type: 'string',
+              enum: ['front', 'back', 'left_side', 'right_side', 'inside', 'detail_packaging'],
+            },
             position_anchor: { type: 'string' },
             width_cm: { type: 'number' },
             height_cm: { type: 'number' },
@@ -600,8 +634,57 @@ export async function draftProductSpecWithGemini(
             hex: { type: 'string' },
             secondary_hex: { type: 'string' },
             combo_parts_note: { type: 'string' },
+            rationale: { type: 'string' },
           },
           required: ['code', 'name', 'hex', 'combo_parts_note'],
+        },
+      },
+      recommended_materials: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            material_name: { type: 'string' },
+            group: {
+              type: 'string',
+              enum: [
+                'main_fabric',
+                'lining',
+                'interlining',
+                'rib',
+                'zipper',
+                'button',
+                'thread',
+                'label',
+                'packaging',
+                'accessory',
+              ],
+            },
+            usage_area: { type: 'string' },
+            composition: { type: 'string' },
+            gsm_or_weight: { type: 'string' },
+            handfeel_or_finish: { type: 'string' },
+            width_spec: { type: 'string' },
+            net_consumption: { type: 'number' },
+            consumption_unit: { type: 'string' },
+            waste_percent: { type: 'number' },
+            shrinkage_note: { type: 'string' },
+            technical_note: { type: 'string' },
+          },
+          required: [
+            'material_name',
+            'group',
+            'usage_area',
+            'composition',
+            'gsm_or_weight',
+            'handfeel_or_finish',
+            'width_spec',
+            'net_consumption',
+            'consumption_unit',
+            'waste_percent',
+            'shrinkage_note',
+            'technical_note',
+          ],
         },
       },
       recommended_cost_components: {
@@ -639,6 +722,7 @@ export async function draftProductSpecWithGemini(
       'selling_points',
       'content_angles',
       'recommended_colorways',
+      'recommended_materials',
       'recommended_cost_components',
       'recommended_target_hpp',
       'recommended_target_msrp',
@@ -732,4 +816,169 @@ export async function draftArticleBriefWithGemini(input: {
   };
 
   return runStructuredGemini<ArticleBriefDraftResult>(systemInstruction, userPrompt, schema);
+}
+
+export interface ContentResearchInput {
+  query: string;
+  businessUnit?: string;
+  themeBlueprint?: string;
+  platform?: 'tiktok' | 'instagram' | 'youtube' | 'all';
+  goal?: 'viral_reach' | 'conversion' | 'education' | 'authority';
+  existingReferenceUrl?: string;
+}
+
+export interface ContentResearchIdea {
+  title: string;
+  theme_type: string;
+  platform: 'tiktok' | 'instagram' | 'youtube';
+  hook_3s: string;
+  story_outline: string;
+  visual_direction: string;
+  twist_or_cta: string;
+  why_it_works: string;
+  estimated_score: number;
+  suggested_search_keywords: string[];
+}
+
+export interface ContentResearchResult {
+  query_focus: string;
+  trend_summary: string;
+  viral_patterns: string[];
+  adaptation_notes: string;
+  reference_ideas: ContentResearchIdea[];
+  grounding_sources: Array<{ title: string; url: string }>;
+  used_live_web_search: boolean;
+}
+
+/**
+ * Live Content Research & Theme Adaptation Engine.
+ * First attempts Gemini Live Google Search Grounding to fetch current Indonesian/global social trends
+ * & clickable web citations; then synthesizes actionable, brand-adapted content ideas in strict JSON.
+ */
+export async function researchContentTopicsWithGemini(
+  input: ContentResearchInput,
+): Promise<ContentResearchResult> {
+  let liveContext = '';
+  let usedLiveWebSearch = false;
+  const groundingSources: Array<{ title: string; url: string }> = [];
+
+  try {
+    const ai = getGeminiClient();
+    const searchPrompt = [
+      `Riset tren konten short-form video (TikTok, Instagram Reels, YouTube Shorts) Indonesia & global terbaru untuk topik: "${input.query}".`,
+      input.themeBlueprint ? `Fokus jenis tema referensi: ${input.themeBlueprint}.` : '',
+      input.businessUnit ? `Untuk adaptasi brand/unit bisnis: ${input.businessUnit}.` : '',
+      'Berikan ringkasan pola hook viral terbaru, contoh video/format yang sedang ramai dibahas, dan angle yang paling tinggi retensinya dalam Bahasa Indonesia.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const searchInteraction = await ai.interactions.create({
+      model: DEFAULT_GEMINI_MODEL,
+      input: searchPrompt,
+      tools: [{ type: 'google_search' }],
+      store: false,
+    });
+
+    if (searchInteraction.output_text?.trim()) {
+      liveContext = searchInteraction.output_text.trim().slice(0, 3500);
+      usedLiveWebSearch = true;
+    }
+
+    // Extract clickable web citations from interaction outputs if present
+    const rawOutputs = (searchInteraction as unknown as { outputs?: Array<Record<string, unknown>> }).outputs ?? [];
+    const seenUrls = new Set<string>();
+    for (const out of rawOutputs) {
+      const results = (out.result ?? out.results ?? []) as Array<Record<string, unknown>>;
+      if (Array.isArray(results)) {
+        for (const r of results) {
+          const url = typeof r.url === 'string' ? r.url : typeof r.uri === 'string' ? r.uri : '';
+          const title = typeof r.title === 'string' ? r.title : url;
+          if (url && /^https?:\/\//i.test(url) && !seenUrls.has(url)) {
+            seenUrls.add(url);
+            groundingSources.push({ title: title.slice(0, 140), url });
+          }
+        }
+      }
+    }
+  } catch {
+    // Graceful fallback to Gemini knowledge if Google Search tool isn't enabled on this key/tier
+  }
+
+  const goalLabel: Record<NonNullable<ContentResearchInput['goal']>, string> = {
+    viral_reach: 'Jangkauan Viral & FYP (Retensi & Share Tinggi)',
+    conversion: 'Konversi Order / Traffic Katalog / Kunjungan Outlet',
+    education: 'Edukasi & Save Tinggi (Value & Trust)',
+    authority: 'Otoritas Brand & Behind The Scenes Pabrik/Owner',
+  };
+
+  const systemInstruction = [
+    'Kamu adalah Head of Viral Content Research & Short-Form Strategist untuk ekosistem brand Indonesia (F&B seperti Bakso Ujo Bogor, Fashion/Apparel seperti GUDSKUY & GG Supply, serta akun tematik).',
+    'Tugasmu: lakukan riset tren mendalam dan rekomendasikan 5 ide konten adaptasi yang SANGAT KONKRET, siap langsung dieksekusi tim produksi hari ini (tidak klise, tidak normatif).',
+    'Setiap ide wajib memiliki: hook_3s (kalimat/visual 3 detik pertama yang mematikan scroll), story_outline (alur 35–50 detik yang jelas beat per beat), visual_direction (arahan shot/framing/transisi), twist_or_cta (penutup/twist/CTA natural sesuai tema), why_it_works (psikologi viralnya), estimated_score (70-98), dan suggested_search_keywords (2-3 kata kunci untuk cari footage/referensi tambahan di TikTok/YouTube/IG).',
+    'Semua jawaban dalam Bahasa Indonesia yang tajam, operasional, dan sesuai karakter unit bisnis target.',
+  ].join('\n');
+
+  const userPrompt = [
+    `Topik / Kata Kunci Riset: ${input.query}`,
+    `Brand / Unit Bisnis Target: ${input.businessUnit || 'Multi-Unit (F&B / Apparel / Umum)'}`,
+    input.themeBlueprint ? `Jenis Tema Referensi yang Dipilih: ${input.themeBlueprint}` : '',
+    `Platform Fokus: ${input.platform && input.platform !== 'all' ? input.platform.toUpperCase() : 'TikTok, Instagram Reels & YouTube Shorts'}`,
+    `Tujuan Utama: ${goalLabel[input.goal ?? 'viral_reach']}`,
+    input.existingReferenceUrl ? `Link Referensi Tambahan User: ${input.existingReferenceUrl}` : '',
+    liveContext ? `\n--- DATA RISET WEB LIVE ---\n${liveContext}\n--- AKHIR DATA LIVE ---` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const schema = {
+    type: 'object',
+    properties: {
+      query_focus: { type: 'string' },
+      trend_summary: { type: 'string' },
+      viral_patterns: { type: 'array', items: { type: 'string' } },
+      adaptation_notes: { type: 'string' },
+      reference_ideas: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            theme_type: { type: 'string' },
+            platform: { type: 'string', enum: ['tiktok', 'instagram', 'youtube'] },
+            hook_3s: { type: 'string' },
+            story_outline: { type: 'string' },
+            visual_direction: { type: 'string' },
+            twist_or_cta: { type: 'string' },
+            why_it_works: { type: 'string' },
+            estimated_score: { type: 'integer' },
+            suggested_search_keywords: { type: 'array', items: { type: 'string' } },
+          },
+          required: [
+            'title',
+            'theme_type',
+            'platform',
+            'hook_3s',
+            'story_outline',
+            'visual_direction',
+            'twist_or_cta',
+            'why_it_works',
+            'estimated_score',
+            'suggested_search_keywords',
+          ],
+        },
+      },
+    },
+    required: ['query_focus', 'trend_summary', 'viral_patterns', 'adaptation_notes', 'reference_ideas'],
+  };
+
+  const structured = await runStructuredGemini<
+    Omit<ContentResearchResult, 'grounding_sources' | 'used_live_web_search'>
+  >(systemInstruction, userPrompt, schema);
+
+  return {
+    ...structured,
+    grounding_sources: groundingSources.slice(0, 8),
+    used_live_web_search: usedLiveWebSearch,
+  };
 }

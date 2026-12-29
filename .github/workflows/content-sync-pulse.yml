@@ -1,0 +1,36 @@
+name: MIX-PRO Content Sync & Telegram Pulse (Every 3 Hours)
+
+on:
+  schedule:
+    # Runs every 3 hours (00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00 UTC)
+    - cron: '0 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: 'Window jam deteksi upload terbaru (3 atau 6)'
+        required: false
+        default: '3'
+        type: choice
+        options:
+          - '3'
+          - '6'
+          - '24'
+
+jobs:
+  content-pulse:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger MIX-PRO Content Sync & Telegram Performance Report
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          MIXPRO_BASE_URL: ${{ vars.MIXPRO_BASE_URL || 'https://mix-pro-roan.vercel.app' }}
+          WINDOW_HOURS: ${{ github.event.inputs.hours || '3' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET belum diset di GitHub Repository Secrets. Lewati eksekusi."
+            exit 0
+          fi
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$MIXPRO_BASE_URL/api/cron-digest?mode=content_pulse&hours=$WINDOW_HOURS"
+          echo ""

@@ -5,7 +5,7 @@
 import React, { useMemo, useState } from 'react';
 import { Palette, Plus, Sparkles, Edit2, X, PackagePlus, Check, Star, Loader2 } from 'lucide-react';
 import { draftProductSpecWithAi } from '@/modules/launch/creative/aiRepository';
-import { Article, Colorway, MaterialMaster } from '../../../types';
+import { Article, ArticleRecommendationItem, Colorway, MaterialMaster } from '../../../types';
 import { ConfirmDeleteButton } from '../../shared/ConfirmDeleteButton';
 import { getColorHexFromName } from '../../../utils/colorUtils';
 
@@ -60,26 +60,45 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ article, onUpdateArtic
       });
       const recs = res.result.recommended_colorways || [];
       const existingLower = new Set((article.colorways || []).map((c) => c.name.trim().toLowerCase()));
-      const additions: Colorway[] = recs
-        .filter((r) => r.name && !existingLower.has(r.name.trim().toLowerCase()))
+      const existingQueue = article.aiRecommendations ?? [];
+      const existingQueuedLower = new Set(
+        existingQueue.filter((q) => q.kind === 'colorway').map((q) => q.title.trim().toLowerCase()),
+      );
+      const now = new Date().toISOString();
+      const queuedAdditions: ArticleRecommendationItem[] = recs
+        .filter(
+          (r) =>
+            r.name &&
+            !existingLower.has(r.name.trim().toLowerCase()) &&
+            !existingQueuedLower.has(r.name.trim().toLowerCase()),
+        )
         .map((r, idx) => ({
           id: crypto.randomUUID(),
-          code: (r.code || `CW-${idx + 1}`).toUpperCase().slice(0, 10),
-          name: r.name.trim(),
-          hex: /^#[0-9a-f]{6}$/i.test(r.hex || '') ? r.hex : '#1E293B',
-          secondaryHex: r.secondary_hex && /^#[0-9a-f]{6}$/i.test(r.secondary_hex) ? r.secondary_hex : undefined,
-          comboPartsNote: r.combo_parts_note || undefined,
-          isSampleColor: (article.colorways?.length || 0) === 0 && idx === 0,
+          kind: 'colorway',
+          status: 'pending',
+          createdAt: now,
+          source: 'gemini_ai',
+          title: r.name.trim(),
+          rationale: r.rationale || r.combo_parts_note || 'Rekomendasi varian warna komersial AI Gemini.',
+          colorwayPayload: {
+            code: (r.code || `CW-${idx + 1}`).toUpperCase().slice(0, 10),
+            name: r.name.trim(),
+            hex: /^#[0-9a-f]{6}$/i.test(r.hex || '') ? r.hex : '#1E293B',
+            secondaryHex: r.secondary_hex && /^#[0-9a-f]{6}$/i.test(r.secondary_hex) ? r.secondary_hex : undefined,
+            comboPartsNote: r.combo_parts_note || undefined,
+          },
         }));
-      if (additions.length === 0) {
-        setAiColorNotice('Semua rekomendasi warna Gemini sudah ada di daftar artikel ini.');
+      if (queuedAdditions.length === 0) {
+        setAiColorNotice('Semua rekomendasi warna Gemini sudah ada di daftar artikel atau antrian.');
       } else {
         onUpdateArticle({
           ...article,
-          colorways: [...(article.colorways || []), ...additions],
-          lastUpdated: new Date().toISOString(),
+          aiRecommendations: [...queuedAdditions, ...existingQueue],
+          lastUpdated: now,
         });
-        setAiColorNotice(`Gemini AI menambahkan ${additions.length} varian warna komersial baru.`);
+        setAiColorNotice(
+          `✨ ${queuedAdditions.length} kandidat varian warna masuk ke Antrian Rekomendasi di bawah. Pilih Terima pada warna yang cocok!`,
+        );
       }
     } catch (err) {
       setAiColorError(err instanceof Error ? err.message : 'Gagal mengembangkan varian warna dengan AI.');
@@ -234,6 +253,47 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ article, onUpdateArtic
 
   const totalSKUs = (article.colorways?.length || 0) * (article.sizeSet?.length || 0);
   const availableToAdd = filteredCatalog.filter((c) => !existingColorNames.has(c.name.trim().toLowerCase()));
+  const pendingAiColorRecs = (article.aiRecommendations ?? []).filter(
+    (r) => r.kind === 'colorway' && r.status === 'pending' && r.colorwayPayload,
+  );
+
+  const handleAcceptQueuedColor = (rec: ArticleRecommendationItem) => {
+    const cp = rec.colorwayPayload;
+    if (!cp) return;
+    const exists = existingColorNames.has(cp.name.trim().toLowerCase());
+    const nextColorways = exists
+      ? article.colorways || []
+      : [
+          ...(article.colorways || []),
+          {
+            id: crypto.randomUUID(),
+            code: cp.code,
+            name: cp.name,
+            hex: cp.hex,
+            secondaryHex: cp.secondaryHex,
+            comboPartsNote: cp.comboPartsNote,
+            isSampleColor: (article.colorways?.length || 0) === 0,
+          },
+        ];
+    onUpdateArticle({
+      ...article,
+      colorways: nextColorways,
+      aiRecommendations: (article.aiRecommendations ?? []).map((item) =>
+        item.id === rec.id ? { ...item, status: 'accepted' as const } : item,
+      ),
+      lastUpdated: new Date().toISOString(),
+    });
+  };
+
+  const handleRejectQueuedColor = (recId: string) => {
+    onUpdateArticle({
+      ...article,
+      aiRecommendations: (article.aiRecommendations ?? []).map((item) =>
+        item.id === recId ? { ...item, status: 'rejected' as const } : item,
+      ),
+      lastUpdated: new Date().toISOString(),
+    });
+  };
 
   return (
     <div className="space-y-4 text-xs text-slate-900">
@@ -253,7 +313,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ article, onUpdateArtic
           className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
         >
           {aiColorBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-          <span>{aiColorBusy ? 'Menyusun Warna AI…' : 'Kembangkan Varian Warna (Gemini AI)'}</span>
+          <span>{aiColorBusy ? 'Menyusun Warna AI…' : 'Rekomendasi Warna AI → Antrian'}</span>
         </button>
       </div>
       {aiColorNotice && (
@@ -261,6 +321,59 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ article, onUpdateArtic
       )}
       {aiColorError && (
         <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">{aiColorError}</p>
+      )}
+
+      {pendingAiColorRecs.length > 0 && (
+        <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-extrabold text-[11px] text-violet-900 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-violet-600" />
+              Antrian Rekomendasi Warna AI ({pendingAiColorRecs.length} menunggu kurasi)
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {pendingAiColorRecs.map((rec) => {
+              const cp = rec.colorwayPayload!;
+              return (
+                <div key={rec.id} className="rounded-lg border border-violet-200/80 bg-white p-2.5 flex items-start gap-2.5">
+                  <div
+                    className="w-9 h-9 rounded-lg border border-slate-200 shrink-0"
+                    style={{
+                      background: cp.secondaryHex
+                        ? `linear-gradient(135deg, ${cp.hex} 50%, ${cp.secondaryHex} 50%)`
+                        : cp.hex,
+                    }}
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-1">
+                      <span className="font-bold text-slate-900 truncate">{cp.name}</span>
+                      <span className="font-mono text-[9px] bg-slate-100 px-1 rounded text-slate-600">{cp.code}</span>
+                    </div>
+                    {cp.comboPartsNote && (
+                      <p className="text-[10px] text-slate-500 line-clamp-2">{cp.comboPartsNote}</p>
+                    )}
+                    <div className="flex items-center gap-1 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => handleAcceptQueuedColor(rec)}
+                        className="inline-flex items-center gap-0.5 rounded bg-[#087E79] px-2 py-0.5 text-[10px] font-bold text-white hover:bg-[#066864]"
+                      >
+                        <Check className="w-3 h-3" /> Terima
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRejectQueuedColor(rec.id)}
+                        className="inline-flex items-center gap-0.5 rounded border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-500 hover:bg-rose-50 hover:text-rose-700"
+                      >
+                        <X className="w-3 h-3" /> Tolak
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {/* Sync from Master Material Colors */}

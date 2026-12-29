@@ -9,6 +9,7 @@ export type CreativeSection =
   | 'inbox'
   | 'decisions'
   | 'ideas'
+  | 'research'
   | 'studio'
   | 'work'
   | 'calendar'
@@ -17,6 +18,7 @@ export type CreativeSection =
   | 'campaigns'
   | 'ads'
   | 'accounts'
+  | 'monitor'
   | 'analytics'
   | 'ai'
   | 'team'
@@ -55,6 +57,7 @@ export const WORKSPACES: readonly WorkspaceDefinition[] = [
     defaultSection: 'ideas',
     subTabs: [
       { id: 'ideas', label: 'Ide & Copy' },
+      { id: 'research', label: 'Riset & Tema AI' },
       { id: 'studio', label: 'Studio Brief' },
     ],
   },
@@ -84,6 +87,7 @@ export const WORKSPACES: readonly WorkspaceDefinition[] = [
     defaultSection: 'accounts',
     subTabs: [
       { id: 'accounts', label: 'Multi-Akun & Sync' },
+      { id: 'monitor', label: 'Monitor Konten' },
       { id: 'analytics', label: 'Analitik & Anggaran' },
     ],
   },
@@ -110,6 +114,7 @@ export const SECTION_DESCRIPTIONS: Record<CreativeSection, string> = {
   inbox: 'Hambatan, keterlambatan, dan tindak lanjut diskusi.',
   decisions: 'Tugas yang menunggu ACC review atau persetujuan Anda.',
   ideas: 'Kumpulkan ide, skrip, dan referensi lalu ubah menjadi tugas.',
+  research: 'Pustaka jenis tema referensi & riset konten viral live langsung dari AI Gemini.',
   studio: 'Kelola brief dan versi naskah dari tugas produksi.',
   work: 'Kelola produksi konten dari brief hingga bukti tayang.',
   calendar: 'Jadwal deadline, publikasi, dan evaluasi kanal.',
@@ -118,6 +123,7 @@ export const SECTION_DESCRIPTIONS: Record<CreativeSection, string> = {
   campaigns: 'Portofolio kampanye, PIC, progres mingguan, dan anggaran.',
   ads: 'Pantau aktivasi kanal, belanja iklan, dan evaluasi.',
   accounts: 'Worksheet multi-akun, auto-sync YouTube/IG/TikTok, dan performa.',
+  monitor: 'Deteksi upload terbaru lintas platform, analitik ER%, auto-refresh 3/6 jam & laporan Telegram.',
   analytics: 'Ringkasan output produksi, publikasi aktual, dan anggaran.',
   ai: 'Kurasi ide AI Gemini, generator naskah 35-55s, laporan Telegram, dan antrean render.',
   team: 'Beban kerja tim dan daftar tugas per PIC.',

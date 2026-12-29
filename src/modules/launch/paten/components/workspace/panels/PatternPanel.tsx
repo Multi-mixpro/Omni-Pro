@@ -70,6 +70,8 @@ const EMBROIDERY_TECHNIQUES: EmbroideryTechnique[] = [
   'Bordir 3D Timbul',
   'Bordir Chainstitch',
   'Bordir Appliqué / Towel',
+  'Patch Rubber / PVC',
+  'Patch Woven / Leather',
   'Sablon Plastisol',
   'Sablon Rubber / Waterbased',
   'Sablon High-Density / Puff',

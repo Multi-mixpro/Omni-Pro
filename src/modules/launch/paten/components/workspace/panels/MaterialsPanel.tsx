@@ -51,6 +51,60 @@ export const MaterialsPanel: React.FC<MaterialsPanelProps> = ({
   // Main table filter & search
   const [categoryFilter, setCategoryFilter] = useState('Semua');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showKnowledgeForm, setShowKnowledgeForm] = useState(false);
+  const [kmName, setKmName] = useState('');
+  const [kmGroup, setKmGroup] = useState<MaterialMaster['group']>('main_fabric');
+  const [kmUsageArea, setKmUsageArea] = useState('Body Utama');
+  const [kmComposition, setKmComposition] = useState('');
+  const [kmGsm, setKmGsm] = useState('');
+  const [kmFinish, setKmFinish] = useState('');
+  const [kmWidth, setKmWidth] = useState('');
+  const [kmNet, setKmNet] = useState('1.5');
+  const [kmUnit, setKmUnit] = useState('meter');
+  const [kmWaste, setKmWaste] = useState('3');
+  const [kmNote, setKmNote] = useState('');
+
+  const handleAddMaterialKnowledge = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kmName.trim()) return;
+    const net = Number(kmNet) || 1;
+    const waste = Number(kmWaste) || 0;
+    const gross = Number((net * (1 + waste / 100)).toFixed(2));
+    const newItem: ArticleBOMItem = {
+      id: crypto.randomUUID(),
+      materialId: `knowledge-${crypto.randomUUID().slice(0, 8)}`,
+      materialName: kmName.trim(),
+      group: kmGroup,
+      usageArea: kmUsageArea.trim() || 'Body Utama',
+      supplierId: '',
+      supplierName: 'Riset Material (Harga Menyusul)',
+      netConsumption: net,
+      consumptionUnit: kmUnit || 'meter',
+      wastePercent: waste,
+      grossConsumption: gross,
+      effectiveUnitPrice: 0,
+      priceSourceStatus: 'Manual',
+      costPerProduct: 0,
+      isCustomPrice: false,
+      composition: kmComposition.trim() || undefined,
+      gsmOrWeight: kmGsm.trim() || undefined,
+      handfeelOrFinish: kmFinish.trim() || undefined,
+      widthSpec: kmWidth.trim() || undefined,
+      technicalNote: kmNote.trim() || undefined,
+    };
+    onUpdateArticle({
+      ...article,
+      materials: [...(article.materials || []), newItem],
+      lastUpdated: new Date().toISOString(),
+    });
+    setKmName('');
+    setKmComposition('');
+    setKmGsm('');
+    setKmFinish('');
+    setKmWidth('');
+    setKmNote('');
+    setShowKnowledgeForm(false);
+  };
 
   // Baris BOM yang sedang membuka editor konsumsi per-ukuran.
   const [perSizeOpen, setPerSizeOpen] = useState<Record<string, boolean>>({});
@@ -395,14 +449,146 @@ export const MaterialsPanel: React.FC<MaterialsPanelProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={handleOpenAddModal}
-          className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#087E79] text-white text-xs font-bold hover:bg-[#066864] transition-colors shrink-0 shadow-2xs cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Pilih Multi-Material (Resep BOM)</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowKnowledgeForm((prev) => !prev)}
+            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 text-xs font-bold hover:bg-indigo-100 transition-colors cursor-pointer"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>{showKnowledgeForm ? 'Tutup Form Riset' : '+ Material Knowledge (Tanpa Harga)'}</span>
+          </button>
+          <button
+            onClick={handleOpenAddModal}
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#087E79] text-white text-xs font-bold hover:bg-[#066864] transition-colors shadow-2xs cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Pilih Multi-Material (Resep BOM)</span>
+          </button>
+        </div>
       </div>
+
+      {showKnowledgeForm && (
+        <form
+          onSubmit={handleAddMaterialKnowledge}
+          className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h4 className="font-extrabold text-xs text-indigo-950">
+                Tambah Detail Kain / Aksesoris (Mode Material Knowledge — Tanpa Harga Dulu)
+              </h4>
+              <p className="text-[11px] text-slate-600">
+                Catat spesifikasi kain, GSM, handfeel/finishing, resleting, stopper, rib, bisban, atau label terlebih dahulu; harga dapat diisi belakangan saat costing.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <input
+              type="text"
+              required
+              value={kmName}
+              onChange={(e) => setKmName(e.target.value)}
+              placeholder="Nama Kain / Aksesoris (mis. Taslan JN Water-Repellent)"
+              className="p-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+            />
+            <select
+              value={kmGroup}
+              onChange={(e) => setKmGroup(e.target.value as MaterialMaster['group'])}
+              className="p-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+            >
+              <option value="main_fabric">Kain Utama (Main Fabric)</option>
+              <option value="lining">Furing / Lining</option>
+              <option value="rib">Rib / Knit</option>
+              <option value="interlining">Interlining / Kain Keras</option>
+              <option value="zipper">Zipper / Resleting</option>
+              <option value="button">Kancing / Snap Button</option>
+              <option value="accessory">Aksesoris (Stopper/Eyelet/Bisban/Tali)</option>
+              <option value="thread">Benang Jahit</option>
+              <option value="label">Label (Main / Size / Care)</option>
+              <option value="packaging">Packaging / Hangtag</option>
+            </select>
+            <input
+              type="text"
+              value={kmUsageArea}
+              onChange={(e) => setKmUsageArea(e.target.value)}
+              placeholder="Lokasi Pakai (mis. Body Utama / Saku Dalam)"
+              className="p-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+            />
+            <input
+              type="text"
+              value={kmComposition}
+              onChange={(e) => setKmComposition(e.target.value)}
+              placeholder="Komposisi (mis. 100% Nylon / Cotton 80%)"
+              className="p-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+            />
+            <input
+              type="text"
+              value={kmGsm}
+              onChange={(e) => setKmGsm(e.target.value)}
+              placeholder="GSM / Ukuran (mis. 135 GSM / #5 Vislon)"
+              className="p-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+            />
+            <input
+              type="text"
+              value={kmFinish}
+              onChange={(e) => setKmFinish(e.target.value)}
+              placeholder="Handfeel / Finishing (mis. Matte DWR Anti-Air)"
+              className="p-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+            />
+            <input
+              type="text"
+              value={kmWidth}
+              onChange={(e) => setKmWidth(e.target.value)}
+              placeholder="Lebar / Dimensi (mis. 150 cm / 65 cm)"
+              className="p-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+            />
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                step="0.01"
+                value={kmNet}
+                onChange={(e) => setKmNet(e.target.value)}
+                placeholder="Net"
+                className="w-16 p-2 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900"
+              />
+              <select
+                value={kmUnit}
+                onChange={(e) => setKmUnit(e.target.value)}
+                className="flex-1 p-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+              >
+                <option value="meter">meter</option>
+                <option value="yard">yard</option>
+                <option value="kg">kg</option>
+                <option value="pcs">pcs</option>
+                <option value="set">set</option>
+              </select>
+              <input
+                type="number"
+                value={kmWaste}
+                onChange={(e) => setKmWaste(e.target.value)}
+                title="Waste %"
+                className="w-12 p-2 rounded-lg border border-slate-200 bg-white text-xs font-mono text-slate-900"
+              />
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={kmNote}
+              onChange={(e) => setKmNote(e.target.value)}
+              placeholder="Catatan teknis kain/aksesoris (cara jahit, toleransi susut, perawatan, posisi pasang)…"
+              className="flex-1 p-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 shrink-0"
+            >
+              Simpan ke Daftar Material (Rp 0)
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Category Filter & Search Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 bg-slate-100 rounded-xl border border-slate-200">
@@ -469,12 +655,12 @@ export const MaterialsPanel: React.FC<MaterialsPanelProps> = ({
                 return (
                   <React.Fragment key={mat.id}>
                   <tr className="hover:bg-slate-50/80 transition-colors">
-                    {/* Material Name & Code */}
+                    {/* Material Name, Code & Material Knowledge */}
                     <td className="py-2.5 px-3">
-                      <span className="font-extrabold text-slate-900 block truncate max-w-[200px]" title={mat.materialName}>
+                      <span className="font-extrabold text-slate-900 block truncate max-w-[230px]" title={mat.materialName}>
                         {mat.materialName}
                       </span>
-                      <div className="flex items-center gap-1.5 mt-0.5">
+                      <div className="flex flex-wrap items-center gap-1 mt-0.5">
                         <span className="text-[10px] text-teal-800 bg-teal-50 px-1.5 py-0.2 rounded font-mono font-bold uppercase border border-teal-200">
                           {mat.group.replace('_', ' ')}
                         </span>
@@ -483,7 +669,24 @@ export const MaterialsPanel: React.FC<MaterialsPanelProps> = ({
                             {masterMat.code}
                           </span>
                         )}
+                        {(mat.gsmOrWeight || masterMat?.gsmOrWeight) && (
+                          <span className="text-[10px] bg-slate-100 text-slate-700 px-1.5 rounded font-semibold">
+                            {mat.gsmOrWeight || masterMat?.gsmOrWeight}
+                          </span>
+                        )}
+                        {(mat.composition || masterMat?.composition) && (
+                          <span className="text-[10px] bg-indigo-50 text-indigo-700 px-1.5 rounded font-medium">
+                            {mat.composition || masterMat?.composition}
+                          </span>
+                        )}
                       </div>
+                      {(mat.handfeelOrFinish || mat.widthSpec || mat.technicalNote) && (
+                        <p className="text-[10px] text-slate-500 mt-1 leading-snug max-w-[250px]">
+                          {[mat.handfeelOrFinish, mat.widthSpec ? `Lebar ${mat.widthSpec}` : '', mat.technicalNote]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      )}
                     </td>
 
                     {/* Inline Edit Area Penggunaan */}
@@ -631,7 +834,13 @@ export const MaterialsPanel: React.FC<MaterialsPanelProps> = ({
 
                     {/* Calculated Cost Per Product */}
                     <td className="py-2.5 px-3 text-right font-mono font-extrabold text-[#087E79] text-xs">
-                      {formatIDR(mat.costPerProduct)}
+                      {mat.effectiveUnitPrice > 0 ? (
+                        formatIDR(mat.costPerProduct)
+                      ) : (
+                        <span className="inline-block rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 font-sans text-[10px] font-bold text-amber-800">
+                          Harga Menyusul
+                        </span>
+                      )}
                     </td>
 
                     {/* Delete Item */}

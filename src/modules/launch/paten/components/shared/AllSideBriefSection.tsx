@@ -16,7 +16,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { draftProductSpecWithAi } from '@/modules/launch/creative/aiRepository';
-import { Article, SideBriefItem, SideBriefKey } from '../../types';
+import { Article, EmbroideryArtworkSpec, SideBriefItem, SideBriefKey } from '../../types';
 import { uploadArticleMedia } from '../../services/media';
 import { compressImageForUpload, optimizedImageUrl } from '../../utils/cloudinary';
 
@@ -117,6 +117,33 @@ interface AllSideBriefSectionProps {
   article: Article;
   onUpdateArticle: (updated: Article) => void;
   compact?: boolean;
+}
+
+function matchEmbellishmentsForSide(
+  specs: EmbroideryArtworkSpec[] | undefined,
+  sideKey: SideBriefKey,
+): EmbroideryArtworkSpec[] {
+  if (!specs?.length) return [];
+  return specs.filter((spec) => {
+    const p = `${spec.placement || ''} ${spec.name || ''}`.toLowerCase();
+    if (sideKey === 'right_side') {
+      return /lengan kanan|samping kanan|side kanan|right sleeve|right side/.test(p);
+    }
+    if (sideKey === 'left_side') {
+      return /lengan kiri|samping kiri|side kiri|left sleeve|left side/.test(p);
+    }
+    if (sideKey === 'back') {
+      return /punggung|belakang|back|yoke belakang/.test(p);
+    }
+    if (sideKey === 'inside') {
+      return /dalam|inside|furing|leher dalam|neck tape|care label|main label/.test(p);
+    }
+    if (sideKey === 'detail_packaging') {
+      return /hangtag|polybag|packaging|zipper|stopper|trim|patch bawah|hem/.test(p);
+    }
+    // front default for chest / pocket / front placements
+    return !/lengan kanan|samping kanan|right sleeve|lengan kiri|samping kiri|left sleeve|punggung|belakang|back|dalam|inside|hangtag|polybag/.test(p);
+  });
 }
 
 export const AllSideBriefSection: React.FC<AllSideBriefSectionProps> = ({
@@ -264,6 +291,7 @@ export const AllSideBriefSection: React.FC<AllSideBriefSectionProps> = ({
         {STANDARD_SIDE_META.map((meta) => {
           const item = sides.find((s) => s.sideKey === meta.sideKey)!;
           const isUploading = uploadingSide === meta.sideKey;
+          const sideEmbs = matchEmbellishmentsForSide(article.embroiderySpecs, meta.sideKey);
           return (
             <div
               key={meta.sideKey}
@@ -403,16 +431,38 @@ export const AllSideBriefSection: React.FC<AllSideBriefSectionProps> = ({
                 </label>
 
                 <label className="block space-y-0.5">
-                  <span className="font-bold text-slate-600 text-[10px]">Callout Bordir / Sablon / Label</span>
+                  <span className="font-bold text-slate-600 text-[10px]">Callout Bordir / Patch Rubber / Sablon / Label</span>
                   <input
                     type="text"
                     value={item.embellishmentCallouts}
                     onChange={(e) => updateLocalSide(meta.sideKey, { embellishmentCallouts: e.target.value })}
                     onBlur={() => persistSides(sides)}
-                    placeholder="Contoh: Bordir logo 3D dada kiri 6×3cm (7cm dari bahu)"
+                    placeholder="Contoh: Bordir logo 3D dada kiri 6×3cm atau Patch Rubber lengan kanan"
                     className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-900 focus:border-[#087E79] focus:outline-none"
                   />
                 </label>
+
+                {sideEmbs.length > 0 && (
+                  <div className="rounded-lg border border-amber-200/80 bg-amber-50/50 p-2 space-y-1">
+                    <div className="text-[9px] font-extrabold uppercase tracking-wider text-amber-800">
+                      Aplikasi Aktif di Sisi Ini ({sideEmbs.length})
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {sideEmbs.map((emb) => (
+                        <span
+                          key={emb.id}
+                          className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-amber-950"
+                        >
+                          <span className="font-bold">{emb.technique}:</span>
+                          <span>{emb.name}</span>
+                          <span className="font-mono text-[9px] text-amber-700">
+                            ({emb.widthCm}×{emb.heightCm}cm)
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           );

@@ -31,7 +31,8 @@ import { PatternPanel } from './panels/PatternPanel';
 import { SamplingPanel } from './panels/SamplingPanel';
 import { HPPPanel } from './panels/HPPPanel';
 import { StockMatrixPanel } from './panels/StockMatrixPanel';
-import { DollarSign, Grid } from 'lucide-react';
+import { RecommendationQueuePanel } from './panels/RecommendationQueuePanel';
+import { DollarSign, Grid, Sparkles } from 'lucide-react';
 
 interface ArticleWorkspaceViewProps {
   article: Article;
@@ -85,7 +86,7 @@ const PROCESS_PHASES: ProcessPhaseConfig[] = [
       dividerLine: 'border-indigo-200',
       titleText: 'text-indigo-950',
     },
-    panelKeys: ['brief', 'colors', 'sizes'],
+    panelKeys: ['brief', 'recommendations', 'colors', 'sizes'],
   },
   {
     id: 'phase-2',
@@ -163,6 +164,14 @@ function getPanelState(key: string, article: Article): PanelState {
       if (filled >= 2) return { label: 'Brief lengkap', tone: 'complete' };
       if (filled >= 1 || sidesFilled > 0) return { label: sidesFilled > 0 ? `${sidesFilled}/6 sisi` : 'Sebagian', tone: 'partial' };
       return { label: 'Perlu diisi', tone: 'empty' };
+    }
+    case 'recommendations': {
+      const q = article.aiRecommendations ?? [];
+      const pending = q.filter((r) => r.status === 'pending').length;
+      const accepted = q.filter((r) => r.status === 'accepted').length;
+      if (pending > 0) return { label: `${pending} antrian AI`, tone: 'partial' };
+      if (accepted > 0) return { label: `${accepted} diterima`, tone: 'complete' };
+      return { label: 'Siap generate', tone: 'empty' };
     }
     case 'colors':
       return count(article.colorways?.length) > 0
@@ -287,9 +296,17 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
       component: <BriefPanel article={article} onUpdateArticle={onUpdateArticle} />,
     },
     {
+      key: 'recommendations',
+      phaseId: 'phase-1',
+      title: '2. Antrian Rekomendasi AI (Warna, Bordir/Patch/Sablon & Material)',
+      subtitle: 'Kurasi rekomendasi warna, aplikasi grafis kanan-kiri & detail kain/aksesoris tanpa input harga dulu',
+      icon: Sparkles,
+      component: <RecommendationQueuePanel article={article} onUpdateArticle={onUpdateArticle} />,
+    },
+    {
       key: 'colors',
       phaseId: 'phase-1',
-      title: '2. Warna & Varian (SKU)',
+      title: '3. Warna & Varian (SKU)',
       subtitle: 'Varian warna, Pantone, swatch & kombinasi SKU',
       icon: Palette,
       component: <ColorsPanel article={article} onUpdateArticle={onUpdateArticle} masterMaterials={masterMaterials} />,
@@ -297,7 +314,7 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
     {
       key: 'sizes',
       phaseId: 'phase-1',
-      title: '3. Ukuran & Size Chart',
+      title: '4. Ukuran & Size Chart',
       subtitle: 'Spesifikasi ukuran, template rekomendasi kategori & kelola variabel',
       icon: Ruler,
       component: <SizeChartPanel article={article} onUpdateArticle={onUpdateArticle} />,
@@ -305,8 +322,8 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
     {
       key: 'materials',
       phaseId: 'phase-2',
-      title: '4. Material & Aksesori (BOM)',
-      subtitle: 'Pilihan kain, trimming & kalkulasi BOM',
+      title: '5. Material Knowledge & Aksesori (BOM)',
+      subtitle: 'Detail kain, GSM, komposisi, aksesoris & konsumsi (harga opsional / menyusul)',
       icon: Package,
       component: (
         <MaterialsPanel
@@ -320,7 +337,7 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
     {
       key: 'suppliers',
       phaseId: 'phase-2',
-      title: '5. Kalkulator Belanja Kain & Supplier',
+      title: '6. Kalkulator Belanja Kain & Supplier',
       subtitle: 'Hitung total kebutuhan Roll/Kg/Meter per batch, cek MOQ & RFQ WA',
       icon: Building2,
       component: (
@@ -335,15 +352,15 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
     {
       key: 'pattern',
       phaseId: 'phase-2',
-      title: '6. Pola Pakaian, Potongan & Bordir',
-      subtitle: 'Detail pola pakaian, daftar panel potong, marker & pola bordir/sablon',
+      title: '7. Pola Pakaian, Potongan & Bordir/Patch/Sablon',
+      subtitle: 'Detail pola pakaian, daftar panel potong, marker & aplikasi bordir/patch rubber/sablon',
       icon: Layers,
       component: <PatternPanel article={article} onUpdateArticle={onUpdateArticle} />,
     },
     {
       key: 'sampling',
       phaseId: 'phase-3',
-      title: '7. Sampel & Fitting',
+      title: '8. Sampel & Fitting',
       subtitle: 'Iterasi sampel V1/V2, pengukuran aktual & temuan defect',
       icon: Layers,
       component: <SamplingPanel article={article} onUpdateArticle={onUpdateArticle} />,
@@ -351,7 +368,7 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
     {
       key: 'hpp',
       phaseId: 'phase-4',
-      title: '8. HPP, Harga Jual (MSRP) & Net Margin',
+      title: '9. HPP, Harga Jual (MSRP) & Net Margin',
       subtitle: 'BOM + CMT + Packaging, simulasi MSRP, biaya admin marketplace, BEP & Gemini AI',
       icon: DollarSign,
       component: (
@@ -365,7 +382,7 @@ export const ArticleWorkspaceView: React.FC<ArticleWorkspaceViewProps> = ({
     {
       key: 'stock',
       phaseId: 'phase-4',
-      title: '9. Matriks Alokasi Stok & Modal Drop',
+      title: '10. Matriks Alokasi Stok & Modal Drop',
       subtitle: 'Rencana kuantitas Warna × Ukuran, total modal produksi & potensi omzet',
       icon: Grid,
       component: <StockMatrixPanel article={article} onUpdateArticle={onUpdateArticle} />,

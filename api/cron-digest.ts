@@ -9,6 +9,10 @@
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
+  collectContentPerformanceDigest,
+  formatContentPerformanceTelegramHtml,
+} from '../server/contentPerformanceReport.js';
+import {
   collectCreativeSnapshot,
   getSupabaseAdmin,
   logAiReportSafe,
@@ -36,16 +40,46 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const modeRaw = String(req.query?.mode ?? 'morning').trim().toLowerCase();
-  const mode = (['morning', 'evening', 'weekly'].includes(modeRaw) ? modeRaw : 'morning') as
+  const mode = (['morning', 'evening', 'weekly', 'content_pulse'].includes(modeRaw) ? modeRaw : 'morning') as
     | 'morning'
     | 'evening'
-    | 'weekly';
+    | 'weekly'
+    | 'content_pulse';
 
   try {
     const admin = getSupabaseAdmin();
 
-    // Auto-sync YouTube/IG resmi tanpa menambah cron baru (menghemat limit 2 cron Vercel Hobby)
-    const cloudSync = await syncCloudAccounts(admin, { timeoutBudgetMs: 15_000 }).catch(() => null);
+    // Auto-sync YouTube/IG/TikTok publik tanpa menambah cron baru (menghemat limit 2 cron Vercel Hobby)
+    const cloudSync = await syncCloudAccounts(admin, {
+      timeoutBudgetMs: mode === 'content_pulse' ? 24_000 : 15_000,
+    }).catch(() => null);
+
+    if (mode === 'content_pulse') {
+      const windowHours = Math.min(Math.max(Number(req.query?.hours ?? 6) || 6, 1), 48);
+      const digest = await collectContentPerformanceDigest(admin, { windowHours });
+      const html = formatContentPerformanceTelegramHtml(digest);
+      const delivery = await broadcastToAllowedChats(html);
+      await logAiReportSafe(admin, {
+        report_kind: 'digest',
+        source_channel: 'cron',
+        summary: `Pulse Konten ${windowHours}j: ${digest.newUploadsInWindow.length} baru, ${digest.totals.views} total views`,
+        payload: {
+          window_hours: windowHours,
+          new_uploads: digest.newUploadsInWindow.length,
+          totals: digest.totals,
+          cloud_sync: cloudSync ? { total: cloudSync.total, ok: cloudSync.synced_ok } : null,
+        },
+      });
+      return res.status(200).json({
+        ok: true,
+        mode,
+        window_hours: windowHours,
+        delivery,
+        new_uploads: digest.newUploadsInWindow.length,
+        total_posts: digest.totalPostsTracked,
+        cloud_sync: cloudSync ? { total: cloudSync.total, ok: cloudSync.synced_ok } : null,
+      });
+    }
 
     const { payload, reviewTasks, overdueTasks } = await collectCreativeSnapshot(admin);
     const t = payload.tasks;

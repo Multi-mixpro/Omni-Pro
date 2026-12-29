@@ -103,6 +103,10 @@ const CreativeAssetLibrary = lazy(() => import('./CreativeAssetLibrary').then((m
 const CreativeAccess = lazy(() => import('./CreativeAccess').then((m) => ({ default: m.CreativeAccess })));
 const TaskRoutinesHub = lazy(() => import('./TaskRoutinesHub').then((m) => ({ default: m.TaskRoutinesHub })));
 const CreativeAiAssistant = lazy(() => import('./CreativeAiAssistant').then((m) => ({ default: m.CreativeAiAssistant })));
+const ContentResearchHub = lazy(() => import('./ContentResearchHub').then((m) => ({ default: m.ContentResearchHub })));
+const ContentPerformanceMonitor = lazy(() =>
+  import('./ContentPerformanceMonitor').then((m) => ({ default: m.ContentPerformanceMonitor })),
+);
 
 const panel = 'rounded-xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-[#111827]';
 const defaultFilters: Filters = { platform: '', status: '', assignee: '', workstream: '', order: 'due_on' };
@@ -697,7 +701,7 @@ export default function CreativeWorkspace({
           )
   ).slice(0, 3);
 
-  const showCampaignScope = !['campaigns', 'accounts', 'ideas', 'access', 'ai'].includes(section);
+  const showCampaignScope = !['campaigns', 'accounts', 'monitor', 'ideas', 'research', 'access', 'ai'].includes(section);
   const mainWorkspaces = WORKSPACES.filter((ws) => !ws.footer);
   const footerWorkspaces = WORKSPACES.filter((ws) => ws.footer);
 
@@ -1227,6 +1231,29 @@ export default function CreativeWorkspace({
                     window.scrollTo({ top: 0 });
                   }}
                 />
+              </Suspense>
+            )}
+
+            {/* WORKSPACE: CONTENT RESEARCH & THEME BLUEPRINTS */}
+            {section === 'research' && (
+              <Suspense fallback={<TableSkeleton rows={6} />}>
+                <ContentResearchHub
+                  unit={unit}
+                  userId={userId}
+                  canEdit={canEdit}
+                  onConvertToTask={(sourceIdea) => {
+                    openEditor({ kind: 'task', sourceIdea });
+                    setSection('work');
+                    window.scrollTo({ top: 0 });
+                  }}
+                />
+              </Suspense>
+            )}
+
+            {/* WORKSPACE: CONTENT PERFORMANCE MONITOR (3H/6H AUTO-REFRESH + TELEGRAM) */}
+            {section === 'monitor' && (
+              <Suspense fallback={<OverviewSkeleton />}>
+                <ContentPerformanceMonitor userId={userId} unit={unit} canEdit={canEdit} />
               </Suspense>
             )}
 

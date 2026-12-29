@@ -219,12 +219,52 @@ export async function updateRenderJobStatusWithApi(input: {
 }
 
 export function pushReportToTelegram(input: {
-  kind: 'digest' | 'performance';
+  kind: 'digest' | 'performance' | 'content_performance';
   business_unit_id?: string | null;
   analysis?: AiPerformanceResult;
+  window_hours?: number;
+  sync_first?: boolean;
 }) {
   return callAiEndpoint<{ ok: true; delivery: { total: number; sent: number; failed: number } }>({
     action: 'push_telegram',
+    ...input,
+  });
+}
+
+export interface AiContentResearchIdea {
+  title: string;
+  theme_type: string;
+  platform: 'tiktok' | 'instagram' | 'youtube';
+  hook_3s: string;
+  story_outline: string;
+  visual_direction: string;
+  twist_or_cta: string;
+  why_it_works: string;
+  estimated_score: number;
+  suggested_search_keywords: string[];
+}
+
+export interface AiContentResearchResult {
+  query_focus: string;
+  trend_summary: string;
+  viral_patterns: string[];
+  adaptation_notes: string;
+  reference_ideas: AiContentResearchIdea[];
+  grounding_sources: Array<{ title: string; url: string }>;
+  used_live_web_search: boolean;
+}
+
+export function researchContentWithAi(input: {
+  query: string;
+  business_unit?: string;
+  business_unit_id?: string | null;
+  theme_blueprint?: string;
+  platform?: 'tiktok' | 'instagram' | 'youtube' | 'all';
+  goal?: 'viral_reach' | 'conversion' | 'education' | 'authority';
+  reference_url?: string;
+}) {
+  return callAiEndpoint<{ ok: true; result: AiContentResearchResult }>({
+    action: 'research_content',
     ...input,
   });
 }
@@ -264,6 +304,8 @@ export interface AiProductSpecDraft {
       | 'Bordir 3D Timbul'
       | 'Bordir Chainstitch'
       | 'Bordir Appliqué / Towel'
+      | 'Patch Rubber / PVC'
+      | 'Patch Woven / Leather'
       | 'Sablon Plastisol'
       | 'Sablon Rubber / Waterbased'
       | 'Sablon High-Density / Puff'
@@ -271,6 +313,7 @@ export interface AiProductSpecDraft {
       | 'Woven / Rubber / Leather Patch'
       | 'Lainnya';
     placement: string;
+    side_key?: 'front' | 'back' | 'left_side' | 'right_side' | 'inside' | 'detail_packaging';
     position_anchor: string;
     width_cm: number;
     height_cm: number;
@@ -301,6 +344,31 @@ export interface AiProductSpecDraft {
     hex: string;
     secondary_hex?: string;
     combo_parts_note: string;
+    rationale?: string;
+  }>;
+  recommended_materials?: Array<{
+    material_name: string;
+    group:
+      | 'main_fabric'
+      | 'lining'
+      | 'interlining'
+      | 'rib'
+      | 'zipper'
+      | 'button'
+      | 'thread'
+      | 'label'
+      | 'packaging'
+      | 'accessory';
+    usage_area: string;
+    composition: string;
+    gsm_or_weight: string;
+    handfeel_or_finish: string;
+    width_spec: string;
+    net_consumption: number;
+    consumption_unit: string;
+    waste_percent: number;
+    shrinkage_note: string;
+    technical_note: string;
   }>;
   recommended_cost_components?: Array<{
     name: string;
