@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, Copy, Eye, ExternalLink, LayoutGrid, Lightbulb, Link2, List, Plus, RefreshCw, Search, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useWorkspaceUnits } from '../data/businessWorkspace';
@@ -7,8 +7,9 @@ import { button, CopyTemplateForm, errorText, field, IdeaForm, Options, primary 
 import { IdeaDetail } from './IdeaDetail';
 import { IdeaGallery, IdeaStatusChip } from './IdeaGallery';
 import { IdeaQuickAdd } from './IdeaQuickAdd';
-import { CreativeAiAssistant } from './CreativeAiAssistant';
 import { LinkThumb } from './LinkThumb';
+
+const CreativeAiAssistant = lazy(() => import('./CreativeAiAssistant').then(m => ({ default: m.CreativeAiAssistant })));
 import { groupIdeas, ideaGroupings, sourceLabel, type IdeaGrouping } from './references';
 import {
   copyFormats,
@@ -68,7 +69,19 @@ function usePreference<T extends string>(key: string, allowed: readonly T[], fal
   return [value, setValue] as const;
 }
 
-export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string; canEdit: boolean; onConvert: (idea: Idea) => void; unit: string }) {
+export function IdeaBank({
+  userId,
+  canEdit,
+  onConvert,
+  unit,
+  onOpenAi,
+}: {
+  userId: string;
+  canEdit: boolean;
+  onConvert: (idea: Idea) => void;
+  unit: string;
+  onOpenAi?: (tab?: 'score' | 'script' | 'performance' | 'render' | 'history') => void;
+}) {
   const client = useQueryClient();
   const units = useWorkspaceUnits();
   const [activeTab, setActiveTab] = useState<IdeaBankTab>('ideas');
@@ -304,11 +317,17 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className={`${showAiPanel ? primary : button} inline-flex items-center gap-1.5`}
-            onClick={() => setShowAiPanel(prev => !prev)}
+            className={`${showAiPanel && !onOpenAi ? primary : button} inline-flex items-center gap-1.5`}
+            onClick={() => {
+              if (onOpenAi) {
+                onOpenAi(activeTab === 'scripts' ? 'script' : 'score');
+              } else {
+                setShowAiPanel(prev => !prev);
+              }
+            }}
           >
             <Sparkles className="w-4 h-4" />
-            <span>{showAiPanel ? 'Tutup AI Gemini' : 'AI Gemini (Skor & Script)'}</span>
+            <span>{showAiPanel && !onOpenAi ? 'Tutup AI Gemini' : 'AI Gemini (Skor & Script)'}</span>
           </button>
           {canEdit && hasDemoIdeas && (
             <button
@@ -370,16 +389,18 @@ export function IdeaBank({ userId, canEdit, onConvert, unit }: { userId: string;
         </div>
       </div>
 
-      {showAiPanel && (
-        <CreativeAiAssistant
-          unit={unit}
-          canEdit={canEdit}
-          initialTab={activeTab === 'scripts' ? 'script' : 'score'}
-          onIdeaSaved={() => {
-            void client.invalidateQueries({ queryKey: ['creative', userId, 'ideas'] });
-          }}
-          onClose={() => setShowAiPanel(false)}
-        />
+      {showAiPanel && !onOpenAi && (
+        <Suspense fallback={<p className="p-3 text-xs text-slate-500">Memuat AI Gemini…</p>}>
+          <CreativeAiAssistant
+            unit={unit}
+            canEdit={canEdit}
+            initialTab={activeTab === 'scripts' ? 'script' : 'score'}
+            onIdeaSaved={() => {
+              void client.invalidateQueries({ queryKey: ['creative', userId, 'ideas'] });
+            }}
+            onClose={() => setShowAiPanel(false)}
+          />
+        </Suspense>
       )}
 
       {notice && <p role="status" className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-sm font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-200">{notice}</p>}

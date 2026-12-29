@@ -210,17 +210,22 @@ export async function collectCreativeSnapshot(
 
   const snapsByAccount = new Map<
     string,
-    Array<{ followers: number | null; views: number | null; reach: number | null; link_clicks: number | null }>
+    Array<{ period_end: string; followers: number | null; views: number | null; reach: number | null; link_clicks: number | null }>
   >();
   for (const s of (snapshotsRes.data ?? []) as Array<{
     account_id: string;
+    period_end: string;
     followers: number | null;
     views: number | null;
     reach: number | null;
     link_clicks: number | null;
   }>) {
     const arr = snapsByAccount.get(s.account_id) ?? [];
-    if (arr.length < 2) {
+    if (arr.length === 0) {
+      arr.push(s);
+      snapsByAccount.set(s.account_id, arr);
+    } else if (arr.length === 1 && s.period_end !== arr[0].period_end) {
+      // Pastikan pembanding berasal dari tanggal berbeda agar followerDelta akurat
       arr.push(s);
       snapsByAccount.set(s.account_id, arr);
     }
@@ -401,7 +406,7 @@ export async function listAiReports(
 ) {
   let query = admin
     .from('creative_ai_reports')
-    .select('id, business_unit_id, report_kind, source_channel, summary, payload, created_at')
+    .select('id, business_unit_id, report_kind, source_channel, summary, created_at')
     .order('created_at', { ascending: false })
     .limit(Math.min(Math.max(options?.limit ?? 20, 1), 50));
 
@@ -411,6 +416,20 @@ export async function listAiReports(
   const { data, error } = await query;
   if (error) throw new Error(`Gagal memuat riwayat AI: ${error.message}`);
   return data ?? [];
+}
+
+export async function pruneOldAiReports(admin: SupabaseClient, retentionDays = 60): Promise<number> {
+  const cutoffIso = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await admin
+    .from('creative_ai_reports')
+    .delete()
+    .lt('created_at', cutoffIso)
+    .select('id');
+  if (error) {
+    console.error('[MIX-PRO AI] Failed to prune old creative_ai_reports:', error.message);
+    return 0;
+  }
+  return data?.length ?? 0;
 }
 
 export async function createRenderJobRecord(

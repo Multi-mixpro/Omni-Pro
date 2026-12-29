@@ -17,7 +17,11 @@ async function loadAuth(): Promise<AuthState> {
   if (!data.session) return { session: null, profile: null, permissions: [] };
 
   const [{ data: profile, error: profileError }, { data: permissions, error: permissionsError }] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', data.session.user.id).maybeSingle(),
+    supabase
+      .from('profiles')
+      .select('id, username, full_name, job_title, avatar_url, is_active')
+      .eq('id', data.session.user.id)
+      .maybeSingle(),
     supabase.rpc('my_permissions'),
   ]);
 
@@ -33,9 +37,11 @@ async function loadAuth(): Promise<AuthState> {
 export function useAuth() {
   const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: AUTH_KEY, queryFn: loadAuth,
-    refetchOnWindowFocus: 'always',
-    refetchInterval: query => query.state.data?.session ? 30_000 : false,
+    queryKey: AUTH_KEY,
+    queryFn: loadAuth,
+    staleTime: 10 * 60_000,
+    refetchOnWindowFocus: false,
+    refetchInterval: false,
   });
 
   useEffect(() => {

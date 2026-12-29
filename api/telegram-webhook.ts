@@ -196,7 +196,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         report_kind: 'performance_analysis',
         source_channel: 'telegram',
         summary: `[${analysis.health_status}] ${analysis.headline}`,
-        payload: { snapshot: payload, analysis },
+        payload: {
+          metrics: {
+            tasks: payload.tasks,
+            accounts_count: payload.accounts.length,
+            ideas_backlog: payload.ideasBacklog,
+          },
+          analysis,
+        },
       });
 
       const lines = [

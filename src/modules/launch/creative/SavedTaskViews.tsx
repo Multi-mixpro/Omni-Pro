@@ -3,7 +3,7 @@ import { button, field } from './CreativeForms';
 import { focusLabels, type Focus } from './schedule';
 import type { Filters } from './repository';
 
-type View = { filters: Filters; focus: Focus; mode: 'list' | 'board' };
+type View = { filters: Filters; focus: Focus; mode: 'sheet' | 'list' | 'board' };
 type NamedView = View & { name: string };
 
 function readViews(key: string): NamedView[] {
@@ -14,7 +14,7 @@ function readViews(key: string): NamedView[] {
       && typeof item.filters?.assignee === 'string' && typeof item.filters?.status === 'string'
       && ['due_on', 'publish_on'].includes(item.filters?.order)
       && Object.prototype.hasOwnProperty.call(focusLabels, item.focus)
-      && ['list', 'board'].includes(item.mode)
+      && ['sheet', 'list', 'board'].includes(item.mode)
     )) : [];
   } catch {
     return [];

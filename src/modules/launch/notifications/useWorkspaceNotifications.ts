@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { isDemoText } from '../creative/repository';
 
@@ -577,7 +577,6 @@ export async function fetchWorkspaceNotifications(userId: string, signal?: Abort
 
 export function useWorkspaceNotifications(userId?: string) {
   const uid = userId ?? 'anon';
-  const queryClient = useQueryClient();
   const [readIds, setReadIds] = useState<Set<string>>(() => getReadSet(uid));
   const [clearedAt, setClearedAt] = useState<string>(() => getClearedAt(uid));
 
@@ -590,42 +589,11 @@ export function useWorkspaceNotifications(userId?: string) {
     queryKey: ['workspace-notifications', uid],
     enabled: Boolean(userId),
     queryFn: ({ signal }) => fetchWorkspaceNotifications(uid, signal),
-    staleTime: 20_000,
-    refetchInterval: 45_000,
+    staleTime: 2 * 60_000,
+    refetchInterval: 5 * 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
   });
-
-  // Subscribe to realtime changes on discussions, tasks, and updates
-  useEffect(() => {
-    if (!userId) return;
-    const channel = supabase
-      .channel(`workspace-notif-${userId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'creative_task_comments' }, () => {
-        void queryClient.invalidateQueries({ queryKey: ['workspace-notifications'] });
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'creative_campaign_comments' }, () => {
-        void queryClient.invalidateQueries({ queryKey: ['workspace-notifications'] });
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'launch_comments' }, () => {
-        void queryClient.invalidateQueries({ queryKey: ['workspace-notifications'] });
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'creative_tasks' }, () => {
-        void queryClient.invalidateQueries({ queryKey: ['workspace-notifications'] });
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'creative_task_events' }, () => {
-        void queryClient.invalidateQueries({ queryKey: ['workspace-notifications'] });
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'launch_tasks' }, () => {
-        void queryClient.invalidateQueries({ queryKey: ['workspace-notifications'] });
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'launch_approvals' }, () => {
-        void queryClient.invalidateQueries({ queryKey: ['workspace-notifications'] });
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [userId, queryClient]);
 
   const isUnread = useCallback(
     (item: NotificationItem) => {

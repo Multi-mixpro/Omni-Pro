@@ -3,10 +3,19 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/*.ts": {
-      "maxDuration": 60
-    }
+    "api/ai-analyze.ts": { "maxDuration": 60 },
+    "api/cron-digest.ts": { "maxDuration": 60 },
+    "api/telegram-webhook.ts": { "maxDuration": 60 },
+    "api/accounts-sync.ts": { "maxDuration": 60 }
   },
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    }
+  ],
   "crons": [
     {
       "path": "/api/cron-digest?mode=morning",

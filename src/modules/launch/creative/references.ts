@@ -3,6 +3,8 @@
  * bisa diturunkan langsung dari URL, dan pengelompokan daftar ide.
  */
 
+import { optimizedImageUrl } from '@/modules/launch/paten/utils/cloudinary';
+
 const IMAGE_EXTENSION = /\.(avif|bmp|gif|jpe?g|png|webp)$/i;
 
 export function parseUrl(value: string | null | undefined): URL | null {
@@ -58,7 +60,9 @@ export function directThumbnail(value: string | null | undefined): string | null
   const url = parseUrl(value);
   if (!url) return null;
   if (IMAGE_EXTENSION.test(url.pathname)) return url.href;
-  if (url.hostname === 'res.cloudinary.com' && url.pathname.includes('/image/upload/')) return url.href;
+  if (url.hostname === 'res.cloudinary.com' && url.pathname.includes('/image/upload/')) {
+    return optimizedImageUrl(url.href, 600);
+  }
 
   const video = youtubeId(url);
   if (video && /^[\w-]{6,20}$/.test(video)) return `https://img.youtube.com/vi/${video}/hqdefault.jpg`;

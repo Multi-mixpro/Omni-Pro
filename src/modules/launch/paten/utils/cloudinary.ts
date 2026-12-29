@@ -67,7 +67,7 @@ export function optimizedImageUrl(url: string | undefined | null, displayWidth =
   // Jangan menumpuk bila transformasi sudah pernah disisipkan.
   if (/(^|\/)(f_auto|q_auto|w_\d+)/.test(after)) return url;
 
-  const transform = `f_auto,q_auto,w_${snapWidth(displayWidth)},c_limit`;
+  const transform = `f_auto,q_auto:eco,w_${snapWidth(displayWidth)},c_limit`;
   parsed.pathname = `${parsed.pathname.slice(0, at + marker.length)}${transform}/${after}`;
   return parsed.toString();
 }
@@ -81,10 +81,10 @@ export function optimizedImageUrl(url: string | undefined | null, displayWidth =
  * Mengembalikan berkas asli bila kompresi tidak menguntungkan atau gagal,
  * sehingga proses unggah tidak pernah terhambat oleh optimasi ini.
  */
-export async function compressImageForUpload(file: File, maxDimension = 2000): Promise<File> {
+export async function compressImageForUpload(file: File, maxDimension = 1400): Promise<File> {
   if (!file.type.startsWith('image/')) return file;
-  // PNG bisa jadi aset dengan transparansi/teks tajam — jangan diubah ke JPEG.
-  if (file.type === 'image/png') return file;
+  // PNG kecil (logo/ikon < 500 KB) biarkan asli; PNG besar tetap dikompres ke WebP agar hemat kuota.
+  if (file.type === 'image/png' && file.size <= 500_000) return file;
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return file;
 
   try {
@@ -93,7 +93,7 @@ export async function compressImageForUpload(file: File, maxDimension = 2000): P
     const scale = Math.min(1, maxDimension / Math.max(width, height));
 
     // Sudah cukup kecil dan tidak berat — tidak perlu diproses ulang.
-    if (scale === 1 && file.size <= 1_000_000) {
+    if (scale === 1 && file.size <= 500_000) {
       bitmap.close?.();
       return file;
     }
@@ -109,13 +109,19 @@ export async function compressImageForUpload(file: File, maxDimension = 2000): P
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close?.();
 
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((result) => resolve(result), 'image/jpeg', 0.85);
+    const webpBlob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((result) => resolve(result), 'image/webp', 0.8);
     });
+    const blob = webpBlob && webpBlob.type === 'image/webp'
+      ? webpBlob
+      : await new Promise<Blob | null>((resolve) => {
+          canvas.toBlob((result) => resolve(result), 'image/jpeg', 0.82);
+        });
     if (!blob || blob.size >= file.size) return file;
 
-    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', {
-      type: 'image/jpeg',
+    const ext = blob.type === 'image/webp' ? '.webp' : '.jpg';
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + ext, {
+      type: blob.type,
       lastModified: Date.now(),
     });
   } catch {

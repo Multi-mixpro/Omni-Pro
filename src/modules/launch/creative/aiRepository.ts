@@ -51,7 +51,7 @@ export interface AiReportRow {
   report_kind: 'idea_score' | 'video_script' | 'performance_analysis' | 'digest';
   source_channel: 'web' | 'telegram' | 'cron';
   summary: string;
-  payload: Record<string, unknown>;
+  payload?: Record<string, unknown>;
   created_at: string;
 }
 
@@ -135,26 +135,48 @@ export function analyzePerformanceWithAi(business_unit_id?: string | null) {
   }>({ action: 'analyze_performance', business_unit_id: business_unit_id ?? null });
 }
 
-export function listAiReportsWithApi(input?: {
+export async function listAiReportsWithApi(input?: {
   business_unit_id?: string | null;
   kind?: string | null;
   limit?: number;
-}, signal?: AbortSignal) {
-  return callAiEndpoint<{ ok: true; reports: AiReportRow[] }>(
-    { action: 'list_reports', ...(input ?? {}) },
-    signal,
-  );
+}, signal?: AbortSignal): Promise<{ ok: true; reports: AiReportRow[] }> {
+  let query = supabase
+    .from('creative_ai_reports')
+    .select('id, business_unit_id, report_kind, source_channel, summary, created_at')
+    .order('created_at', { ascending: false })
+    .limit(Math.min(Math.max(input?.limit ?? 20, 1), 50));
+
+  if (input?.business_unit_id) query = query.eq('business_unit_id', input.business_unit_id);
+  if (input?.kind) query = query.eq('report_kind', input.kind);
+  if (signal) query = query.abortSignal(signal);
+
+  const { data, error } = await query;
+  if (error) {
+    throw new Error(`Gagal memuat riwayat AI: ${error.message}`);
+  }
+  return { ok: true, reports: (data ?? []) as AiReportRow[] };
 }
 
-export function listRenderJobsWithApi(input?: {
+export async function listRenderJobsWithApi(input?: {
   business_unit_id?: string | null;
   status?: string | null;
   limit?: number;
-}, signal?: AbortSignal) {
-  return callAiEndpoint<{ ok: true; jobs: RenderJobRow[] }>(
-    { action: 'list_render_jobs', ...(input ?? {}) },
-    signal,
-  );
+}, signal?: AbortSignal): Promise<{ ok: true; jobs: RenderJobRow[] }> {
+  let query = supabase
+    .from('creative_render_jobs')
+    .select('id, task_id, business_unit_id, source_url, mode, voice_id, twist_angle, status, output_video_url, error_message, created_at, updated_at, task:creative_tasks(title, status)')
+    .order('created_at', { ascending: false })
+    .limit(Math.min(Math.max(input?.limit ?? 25, 1), 100));
+
+  if (input?.business_unit_id) query = query.eq('business_unit_id', input.business_unit_id);
+  if (input?.status) query = query.eq('status', input.status);
+  if (signal) query = query.abortSignal(signal);
+
+  const { data, error } = await query;
+  if (error) {
+    throw new Error(`Gagal memuat antrean render: ${error.message}`);
+  }
+  return { ok: true, jobs: (data ?? []) as RenderJobRow[] };
 }
 
 export function enqueueRenderJobWithApi(input: {

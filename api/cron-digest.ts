@@ -12,8 +12,10 @@ import {
   collectCreativeSnapshot,
   getSupabaseAdmin,
   logAiReportSafe,
+  pruneOldAiReports,
 } from '../server/creativeAutomation.js';
 import { analyzeChannelPerformance } from '../server/geminiCreative.js';
+import { syncCloudAccounts } from '../server/socialSync.js';
 import { broadcastToAllowedChats, escapeHtml, safeSecretEqual } from '../server/telegramBot.js';
 
 export const config = { maxDuration: 60 };
@@ -41,16 +43,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const admin = getSupabaseAdmin();
+
+    // Auto-sync YouTube/IG resmi tanpa menambah cron baru (menghemat limit 2 cron Vercel Hobby)
+    const cloudSync = await syncCloudAccounts(admin, { timeoutBudgetMs: 15_000 }).catch(() => null);
+
     const { payload, reviewTasks, overdueTasks } = await collectCreativeSnapshot(admin);
     const t = payload.tasks;
 
     if (mode === 'weekly') {
+      await pruneOldAiReports(admin, 60);
       const analysis = await analyzeChannelPerformance(payload);
       await logAiReportSafe(admin, {
         report_kind: 'performance_analysis',
         source_channel: 'cron',
         summary: `[WEEKLY ${analysis.health_status}] ${analysis.headline}`,
-        payload: { snapshot: payload, analysis },
+        payload: {
+          metrics: {
+            tasks: payload.tasks,
+            accounts_count: payload.accounts.length,
+            ideas_backlog: payload.ideasBacklog,
+          },
+          analysis,
+        },
       });
 
       const html = [
@@ -122,7 +136,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       payload: payload.tasks,
     });
 
-    return res.status(200).json({ ok: true, mode, delivery });
+    return res.status(200).json({ ok: true, mode, delivery, cloud_sync: cloudSync ? { total: cloudSync.total, ok: cloudSync.synced_ok } : null });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Gagal menjalankan cron digest.';
     return res.status(500).json({ error: message });

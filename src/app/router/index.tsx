@@ -4,20 +4,22 @@ import { AuthGate } from '@/core/auth/AuthGate';
 import { useAuth } from '@/core/auth/useAuth';
 import { AccountSignOut } from '@/core/auth/AccountSignOut';
 import { workspaceAccess } from '@/core/auth/workspaceAccess';
-import PatenApp from '@/modules/launch/paten/App';
 import { SettingsPage } from '@/modules/launch/settings/SettingsPage';
 import { Navigate, RouterProvider, useLocation } from './simpleRouter';
 import { WorkspacePicker } from './WorkspacePicker';
 import { ThemeControl } from './ThemeControl';
 
+const PatenApp = lazy(() => import('@/modules/launch/paten/App'));
 const CreativeWorkspace = lazy(() => import('@/modules/launch/creative/CreativeWorkspace'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      staleTime: 30_000,
+      staleTime: 2 * 60_000,
+      gcTime: 15 * 60_000,
       refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
     },
   },
 });
@@ -41,15 +43,17 @@ function ProtectedPatenApp() {
   }
 
   return (
-    <PatenApp
-      currentUser={{
-        id: auth.data.profile.id,
-        name: auth.data.profile.full_name,
-        jobTitle: auth.data.profile.job_title,
-        avatarUrl: auth.data.profile.avatar_url,
-      }}
-      permissions={auth.data.permissions}
-    />
+    <Suspense fallback={<BootScreen />}>
+      <PatenApp
+        currentUser={{
+          id: auth.data.profile.id,
+          name: auth.data.profile.full_name,
+          jobTitle: auth.data.profile.job_title,
+          avatarUrl: auth.data.profile.avatar_url,
+        }}
+        permissions={auth.data.permissions}
+      />
+    </Suspense>
   );
 }
 

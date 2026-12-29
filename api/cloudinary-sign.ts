@@ -42,7 +42,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const timestamp = Math.round(Date.now() / 1000);
   const folder = `gg-indo-apparel/product-launch/${projectId}/${kind}`;
-  const allowedFormats = 'docx,jpeg,jpg,pdf,png,webp,xlsx';
+  // Kunci Cloudinary Free khusus gambar agar kuota 25 credits/bulan awet (dokumen & video gunakan Google Drive).
+  const allowedFormats = 'jpeg,jpg,png,webp';
   // Cloudinary mensyaratkan SHA-1 dari (parameter terurut + api_secret) yang
   // DIGABUNG, bukan HMAC. Memakai HMAC menghasilkan tanda tangan berbeda dan
   // ditolak upload dengan 401. Formatnya sama seperti di cloudinary-delete.ts.
