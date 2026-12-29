@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookmarkPlus, Clapperboard, Copy, ExternalLink, RefreshCw, Send, Sparkles, X } from 'lucide-react';
+import { useWorkspaceUnits } from '../data/businessWorkspace';
 import { button, errorText, field, Label, primary } from './CreativeForms';
 import { saveCopyTemplate } from './repository';
 import {
@@ -37,6 +38,20 @@ const renderBadgeClass: Record<RenderJobRow['status'], string> = {
   cancelled: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
 };
 
+const CONTENT_THEME_PRESETS = [
+  'Hook Prank Stealth (Zero-Telegraph)',
+  'Review Makanan / Food Vlogger',
+  'POV & Suasana Outlet / Keluarga',
+  'Promo & Menu Baru Kuliner',
+  'BTS Pola, Bahan & Jahitan Apparel',
+  'Showcase Fitting Model & Lookbook',
+  'Edukasi Bahan & Kualitas Produk',
+  'Launch Produk & Flash Sale CTA',
+  'Alur Film Ringkas (Murni)',
+  'Edukasi 3D / Sains & Fakta',
+  'Motivasi & Renungan',
+] as const;
+
 export function CreativeAiAssistant({
   unit,
   canEdit,
@@ -51,12 +66,27 @@ export function CreativeAiAssistant({
   onClose: () => void;
 }) {
   const client = useQueryClient();
+  const units = useWorkspaceUnits();
   const [tab, setTab] = useState<AiAssistantTab>(initialTab);
   const [busy, setBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState('');
   const [err, setErr] = useState('');
   const [okNotice, setOkNotice] = useState('');
   const [copied, setCopied] = useState(false);
+
+  // Target Unit Bisnis & Tema Konten dinamis per video
+  const activeUnitRow = units.data?.find((u) => u.id === unit);
+  const [selectedUnitId, setSelectedUnitId] = useState<string>(
+    unit && unit !== 'all' && unit !== 'unassigned' ? unit : '',
+  );
+  const [contentTheme, setContentTheme] = useState<string>(CONTENT_THEME_PRESETS[0]);
+  const [customTheme, setCustomTheme] = useState<string>('');
+
+  const resolvedUnitId =
+    selectedUnitId || (unit && unit !== 'all' && unit !== 'unassigned' ? unit : null);
+  const resolvedUnitName =
+    units.data?.find((u) => u.id === resolvedUnitId)?.name || activeUnitRow?.name || '';
+  const finalTheme = customTheme.trim() || contentTheme;
 
   // Tab 1: Score Idea
   const [ideaUrl, setIdeaUrl] = useState('');
@@ -80,7 +110,7 @@ export function CreativeAiAssistant({
   // Tab 4: History filter
   const [reportFilter, setReportFilter] = useState('');
 
-  const unitParam = unit && unit !== 'all' && unit !== 'unassigned' ? unit : null;
+  const unitParam = resolvedUnitId;
 
   const reportsQuery = useQuery({
     queryKey: ['creative', 'ai-reports', unitParam, reportFilter],
@@ -111,6 +141,8 @@ export function CreativeAiAssistant({
         title: ideaTitle.trim(),
         url: ideaUrl.trim() || undefined,
         notes: ideaNotes.trim() || undefined,
+        target_brand: resolvedUnitName || undefined,
+        channel_niche: finalTheme || undefined,
         save_to_bank: canEdit && saveToBank,
         business_unit_id: unitParam,
       });
@@ -153,6 +185,8 @@ export function CreativeAiAssistant({
         topic: topic.trim(),
         source_url: scriptUrl.trim() || undefined,
         mode,
+        target_brand: resolvedUnitName || undefined,
+        content_theme: finalTheme || undefined,
         twist_angle: twistAngle.trim() || undefined,
         voice_gender: voiceGender,
         business_unit_id: unitParam,
@@ -333,6 +367,27 @@ export function CreativeAiAssistant({
       {tab === 'score' && (
         <form onSubmit={handleScore} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
+            <Label title="Unit Bisnis Target">
+              <select
+                className={field}
+                value={selectedUnitId || (unit && unit !== 'all' && unit !== 'unassigned' ? unit : '')}
+                onChange={e => setSelectedUnitId(e.target.value)}
+              >
+                <option value="">Semua / Umum</option>
+                {units.data?.filter(u => u.is_active).map(u => (
+                  <option key={u.id} value={u.id}>{u.name}</option>
+                ))}
+              </select>
+            </Label>
+            <Label title="Tema / Gaya Video (bisa beda per konten)">
+              <select className={field} value={contentTheme} onChange={e => setContentTheme(e.target.value)}>
+                {CONTENT_THEME_PRESETS.map(theme => (
+                  <option key={theme} value={theme}>{theme}</option>
+                ))}
+              </select>
+            </Label>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
             <Label title="URL YouTube Shorts / TikTok / IG Reels (auto-deteksi judul)">
               <input className={field} type="url" value={ideaUrl} onChange={e => setIdeaUrl(e.target.value)} placeholder="https://youtube.com/shorts/..." />
             </Label>
@@ -340,8 +395,8 @@ export function CreativeAiAssistant({
               <input className={field} value={ideaTitle} onChange={e => setIdeaTitle(e.target.value)} placeholder="Kosongkan untuk ambil judul otomatis" required={!ideaUrl.trim()} />
             </Label>
           </div>
-          <Label title="Catatan tambahan (opsional)">
-            <input className={field} value={ideaNotes} onChange={e => setIdeaNotes(e.target.value)} placeholder="Target akun atau sudut twist yang diinginkan" />
+          <Label title="Catatan tambahan / tema custom (opsional)">
+            <input className={field} value={ideaNotes} onChange={e => setIdeaNotes(e.target.value)} placeholder="Misal: Review menu Bakso Keju / BTS jahitan kaos oversize / target akun tertentu" />
           </Label>
           <div className="flex flex-wrap items-center justify-between gap-2">
             {canEdit ? (
@@ -408,19 +463,41 @@ export function CreativeAiAssistant({
       {tab === 'script' && (
         <form onSubmit={handleScript} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Label title="Topik / Premis Film atau Cerita">
-              <input className={field} required={!scriptUrl.trim()} value={topic} onChange={e => setTopic(e.target.value)} placeholder="Contoh: Menyamar di tengah ribuan pengawal" />
-            </Label>
-            <Label title="Mode Konten">
-              <select className={field} value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
-                <option value="bakso_ujo_stealth">Bakso Ujo — Stealth Twist (Zero-Telegraph)</option>
-                <option value="alur_film">Akun Alur Film Ringkas (Murni)</option>
-                <option value="edukasi_3d">Akun Edukasi 3D / Sains</option>
-                <option value="motivasi_story">Akun Motivasi &amp; Story</option>
+            <Label title="Unit Bisnis / Brand Target">
+              <select
+                className={field}
+                value={selectedUnitId || (unit && unit !== 'all' && unit !== 'unassigned' ? unit : '')}
+                onChange={e => setSelectedUnitId(e.target.value)}
+              >
+                <option value="">Umum / Multi-Unit</option>
+                {units.data?.filter(u => u.is_active).map(u => (
+                  <option key={u.id} value={u.id}>{u.name}</option>
+                ))}
               </select>
             </Label>
-            <Label title="Sudut Twist / Ending (opsional)">
-              <input className={field} value={twistAngle} onChange={e => setTwistAngle(e.target.value)} placeholder="Misal: Es Teler Durian / 5 menit Stasiun Bogor / Bakso Keju" />
+            <Label title="Tema Video (beda-beda per konten)">
+              <select className={field} value={contentTheme} onChange={e => setContentTheme(e.target.value)}>
+                {CONTENT_THEME_PRESETS.map(theme => (
+                  <option key={theme} value={theme}>{theme}</option>
+                ))}
+              </select>
+            </Label>
+            <Label title="Tema Custom (opsional — menimpa pilihan di atas)">
+              <input className={field} value={customTheme} onChange={e => setCustomTheme(e.target.value)} placeholder="Misal: Review jujur Bakso Urat / Unboxing koleksi baru" />
+            </Label>
+            <Label title="Format Dasar Render">
+              <select className={field} value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
+                <option value="bakso_ujo_stealth">F&amp;B / Brand Story (Stealth Twist / Review / Promo)</option>
+                <option value="alur_film">Alur Film Ringkas / Storytelling</option>
+                <option value="edukasi_3d">Edukasi / Penjelasan Produk &amp; Bahan</option>
+                <option value="motivasi_story">Motivasi / POV / Testimoni</option>
+              </select>
+            </Label>
+            <Label title="Topik / Premis Video">
+              <input className={field} required={!scriptUrl.trim()} value={topic} onChange={e => setTopic(e.target.value)} placeholder="Contoh: Review Bakso Urat Gimbal 25K / BTS Jahitan Oversize" />
+            </Label>
+            <Label title="Fokus Ending / CTA / Twist (opsional)">
+              <input className={field} value={twistAngle} onChange={e => setTwistAngle(e.target.value)} placeholder="Misal: Ajak mampir 5 menit Stasiun Bogor / Klik keranjang kuning" />
             </Label>
             <Label title="Karakter Suara ElevenLabs v4">
               <select className={field} value={voiceGender} onChange={e => setVoiceGender(e.target.value as 'male' | 'female')}>
@@ -428,10 +505,10 @@ export function CreativeAiAssistant({
                 <option value="female">Wanita Jernih (Alice / Bella / Sarah)</option>
               </select>
             </Label>
+            <Label title="URL Sumber Video (opsional)">
+              <input className={field} type="url" value={scriptUrl} onChange={e => setScriptUrl(e.target.value)} placeholder="https://youtube.com/shorts/..." />
+            </Label>
           </div>
-          <Label title="URL Sumber Video (opsional — otomatis ikut masuk ke antrean render)">
-            <input className={field} type="url" value={scriptUrl} onChange={e => setScriptUrl(e.target.value)} placeholder="https://youtube.com/shorts/..." />
-          </Label>
           <div className="flex justify-end">
             <button type="submit" className={primary} disabled={busy}>
               {busy ? 'Menulis naskah…' : 'Generate Naskah AI'}

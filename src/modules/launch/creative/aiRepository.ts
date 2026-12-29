@@ -102,6 +102,8 @@ export function scoreIdeaWithAi(input: {
   title: string;
   url?: string;
   notes?: string;
+  target_brand?: string;
+  channel_niche?: string;
   save_to_bank?: boolean;
   business_unit_id?: string | null;
 }) {
@@ -117,6 +119,8 @@ export function generateScriptWithAi(input: {
   topic: string;
   source_url?: string;
   mode: 'bakso_ujo_stealth' | 'alur_film' | 'edukasi_3d' | 'motivasi_story';
+  target_brand?: string;
+  content_theme?: string;
   twist_angle?: string;
   voice_gender?: 'male' | 'female';
   duration_target_sec?: number;

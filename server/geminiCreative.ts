@@ -36,6 +36,8 @@ export interface VideoScriptInput {
   sourceUrl?: string;
   sourceAuthor?: string;
   mode: 'bakso_ujo_stealth' | 'alur_film' | 'edukasi_3d' | 'motivasi_story';
+  targetBrand?: string;
+  contentTheme?: string;
   twistAngle?: string;
   voiceGender?: 'male' | 'female';
   durationTargetSec?: number;
@@ -234,23 +236,41 @@ export async function generateVideoScript(input: VideoScriptInput): Promise<Vide
     ? 'Alice, Bella, atau Sarah (jernih, natural, tidak serak)'
     : 'Daniel, Chris, Liam, atau Brian (jernih, berwibawa, tidak serak)';
 
+  const isStealthPrank =
+    input.mode === 'bakso_ujo_stealth' &&
+    (!input.contentTheme || /prank|stealth|twist/i.test(input.contentTheme));
+
   const systemInstruction = [
     'Kamu adalah penulis naskah video vertikal 9:16 (IG Reels / TikTok / YT Shorts) kelas viral Indonesia.',
     `Target durasi total: ${duration} detik (WAJIB <= 55 detik, sekitar 85-115 kata total).`,
     `Rekomendasi suara ElevenLabs v4: pilih salah satu dari ${voicePool}.`,
-    'Aturan keras mode bakso_ujo_stealth:',
-    '1. ZERO-TELEGRAPH STEALTH TWIST: Act 1 (65-72% durasi) bercerita 100% serius tentang film/fakta. DILARANG pakai frase persiapan ("tapi tunggu", "ternyata", "plot twist", "bukan itu").',
-    '2. Belok ke Bakso Ujo di TENGAH KALIMAT pada 1 kata jangkar (twist_anchor_word) dengan potongan 0-frame.',
-    '3. Act 2 (maksimal 8-12 detik, 2-3 kalimat pendek!) harus fokus pada 1 keunggulan spesifik Bakso Ujo (Jl. Re. Abdullah No.7-9, Pasirmulya, 5 menit Stasiun Bogor: Bakso Urat Gimbal 25K, Bakso Keju 28K, Kuah Misdasem, Tulang Rangu crunchy, Ayam Goreng Serundeng, Es Teler/Dawet Durian, Ruang VIP/Lesehan/Mini Playground).',
-    '4. Untuk mode non-Bakso Ujo (alur_film / edukasi_3d / motivasi_story), buat Act 2 sebagai klimaks/pelajaran mengejutkan tanpa jualan bakso.',
-  ].join('\n');
+    input.targetBrand ? `Unit Bisnis / Brand Target: ${input.targetBrand}.` : '',
+    input.contentTheme ? `Tema / Gaya Video Wajib Diikuti: ${input.contentTheme}.` : '',
+    isStealthPrank
+      ? [
+          'Aturan keras mode Hook Prank Stealth Bakso Ujo:',
+          '1. ZERO-TELEGRAPH STEALTH TWIST: Act 1 (65-72% durasi) bercerita 100% serius tentang film/fakta. DILARANG pakai frase persiapan ("tapi tunggu", "ternyata", "plot twist", "bukan itu").',
+          '2. Belok ke Bakso Ujo di TENGAH KALIMAT pada 1 kata jangkar (twist_anchor_word) dengan potongan 0-frame.',
+          '3. Act 2 (maksimal 8-12 detik, 2-3 kalimat pendek!) harus fokus pada 1 keunggulan spesifik Bakso Ujo (Jl. Re. Abdullah No.7-9, Pasirmulya, 5 menit Stasiun Bogor: Bakso Urat Gimbal 25K, Bakso Keju 28K, Kuah Misdasem, Tulang Rangu crunchy, Ayam Goreng Serundeng, Es Teler/Dawet Durian, Ruang VIP/Lesehan/Mini Playground).',
+        ].join('\n')
+      : [
+          'Aturan format sesuai Tema Video:',
+          '1. JANGAN memaksakan prank twist jika tema adalah Review Makanan, POV Outlet, BTS Pola/Bahan, Showcase Produk, Edukasi, atau Alur Film Murni.',
+          '2. Act 1 berisi Hook 3 detik pertama yang kuat + inti cerita/review/demonstrasi sesuai tema video.',
+          '3. Act 2 berisi pembuktian kualitas, klimaks visual, atau CTA natural sesuai Brand Target (isi twist_anchor_word dengan kata transisi visual utama).',
+        ].join('\n'),
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const prompt = [
     `Mode Konten: ${input.mode}`,
+    input.targetBrand ? `Unit Bisnis / Brand: ${input.targetBrand}` : '',
+    input.contentTheme ? `Tema Video: ${input.contentTheme}` : '',
     `Topik / Judul: ${input.topicOrTitle}`,
     input.sourceAuthor ? `Channel Sumber: ${input.sourceAuthor}` : '',
     input.sourceUrl ? `URL Sumber: ${input.sourceUrl}` : '',
-    input.twistAngle ? `Sudut Twist / Ending yang Diminta: ${input.twistAngle}` : '',
+    input.twistAngle ? `Fokus Ending / CTA / Sudut Twist: ${input.twistAngle}` : '',
   ].filter(Boolean).join('\n');
 
   const schema = {

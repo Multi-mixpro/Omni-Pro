@@ -97,6 +97,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         sourceUrl: meta?.url ?? rawUrl,
         sourceAuthor: meta?.author ?? undefined,
         mode,
+        targetBrand: String(req.body?.target_brand ?? '').trim() || undefined,
+        contentTheme: String(req.body?.content_theme ?? '').trim() || undefined,
         twistAngle: String(req.body?.twist_angle ?? '').trim() || undefined,
         voiceGender: req.body?.voice_gender === 'female' ? 'female' : 'male',
         durationTargetSec: Number(req.body?.duration_target_sec) || 42,
