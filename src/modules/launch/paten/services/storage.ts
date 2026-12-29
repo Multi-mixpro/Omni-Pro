@@ -112,9 +112,16 @@ function rowsFor<T extends { id: string }>(
       } as T;
       if (type === 'article' && current) {
         const baseline = current as unknown as Article;
+        const baselineFiles = baseline.files || [];
+        const baselineIds = new Set(baselineFiles.map((f) => f.id));
+        const payloadFiles = Array.isArray(record.payload?.files)
+          ? (record.payload.files as ArticleFile[]).filter(
+              (f) => f && typeof f.url === 'string' && !f.url.includes('res.cloudinary.com') && !baselineIds.has(f.id),
+            )
+          : [];
         Object.assign(merged as unknown as Article, {
           businessUnit: baseline.businessUnit,
-          files: baseline.files || [],
+          files: [...baselineFiles, ...payloadFiles],
         });
       }
       map.set(record.record_id, merged);

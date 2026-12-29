@@ -21,6 +21,7 @@ import {
 } from '../server/creativeAutomation.js';
 import {
   analyzeChannelPerformance,
+  draftProductSpecWithGemini,
   generateVideoScript,
   scoreReferenceIdea,
   type PerformanceAnalysisResult,
@@ -215,6 +216,174 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ]),
       });
       return res.status(200).json({ ok: true, delivery });
+    }
+
+    if (action === 'draft_product_spec') {
+      const articleName = String(req.body?.article_name ?? '').trim();
+      if (!articleName) {
+        return res.status(400).json({ error: 'Nama artikel wajib diisi.' });
+      }
+      const result = await draftProductSpecWithGemini({
+        articleCode: String(req.body?.article_code ?? '').trim(),
+        articleName,
+        category: String(req.body?.category ?? 'T-Shirt / Shirt').trim(),
+        subCategory: String(req.body?.sub_category ?? '').trim() || undefined,
+        businessUnit: String(req.body?.business_unit ?? '').trim() || undefined,
+        genderTarget: String(req.body?.gender_target ?? '').trim() || undefined,
+        briefIntent: String(req.body?.brief_intent ?? '').trim() || undefined,
+        targetUser: String(req.body?.target_user ?? '').trim() || undefined,
+        materials: Array.isArray(req.body?.materials) ? req.body.materials.map(String) : undefined,
+        colorways: Array.isArray(req.body?.colorways) ? req.body.colorways.map(String) : undefined,
+        sizeSet: Array.isArray(req.body?.size_set) ? req.body.size_set.map(String) : undefined,
+      });
+
+      await logAiReportSafe(caller.admin, {
+        report_kind: 'video_script',
+        source_channel: 'web',
+        summary: `Draft Pola & Konten Launch: ${articleName}`,
+        payload: { silhouette: result.silhouette, angles: result.content_angles.length },
+      });
+
+      return res.status(200).json({ ok: true, result });
+    }
+
+    if (action === 'sync_article_to_creative') {
+      if (!caller.canEdit) {
+        return res.status(403).json({ error: 'Hanya operator/admin yang dapat menyinkronkan artikel ke Creative Hub.' });
+      }
+      const articleCode = String(req.body?.article_code ?? '').trim();
+      const articleName = String(req.body?.article_name ?? '').trim();
+      if (!articleName) {
+        return res.status(400).json({ error: 'Nama artikel wajib diisi.' });
+      }
+      const unitLabel = String(req.body?.business_unit ?? '').trim().toLowerCase();
+      const releaseDate = String(req.body?.target_release_date ?? '').trim() || null;
+      const copywriting = String(req.body?.copywriting ?? '').trim();
+      const patternSummary = String(req.body?.pattern_summary ?? '').trim();
+      const sellingPoints = Array.isArray(req.body?.selling_points)
+        ? req.body.selling_points.map(String).filter(Boolean)
+        : [];
+      const angles = Array.isArray(req.body?.content_angles)
+        ? (req.body.content_angles as Array<{
+            title?: string;
+            platform?: string;
+            hook?: string;
+            brief?: string;
+            deliverable?: string;
+          }>)
+        : [];
+
+      // Resolve matching business_unit_id from business_units table
+      const { data: units } = await caller.admin
+        .from('business_units')
+        .select('id, code, name')
+        .limit(50);
+      const matchedUnit = (units ?? []).find((u) => {
+        const name = String(u.name ?? '').toLowerCase();
+        const code = String(u.code ?? '').toLowerCase().replace(/_/g, ' ');
+        return unitLabel && (name.includes(unitLabel) || unitLabel.includes(name) || code.includes(unitLabel));
+      });
+      const businessUnitId = (matchedUnit?.id as string | undefined) ?? null;
+
+      const campaignName = `Launch: ${articleCode ? `[${articleCode}] ` : ''}${articleName}`.slice(0, 155);
+      const objective = [
+        copywriting,
+        sellingPoints.length ? `Selling Points:\n- ${sellingPoints.join('\n- ')}` : '',
+        patternSummary ? `Detail Pola & Model:\n${patternSummary}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+        .slice(0, 1950);
+
+      // Reuse existing campaign with same name if already synced
+      const { data: existingCamp } = await caller.admin
+        .from('creative_campaigns')
+        .select('id, name')
+        .eq('name', campaignName)
+        .limit(1)
+        .maybeSingle();
+
+      let campaignId: string;
+      if (existingCamp) {
+        campaignId = existingCamp.id as string;
+      } else {
+        const { data: createdCamp, error: campErr } = await caller.admin
+          .from('creative_campaigns')
+          .insert({
+            name: campaignName,
+            objective,
+            status: 'active',
+            ends_on: releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate) ? releaseDate : null,
+            business_unit_id: businessUnitId,
+            owner_id: caller.user.id,
+          })
+          .select('id, name')
+          .single();
+        if (campErr || !createdCamp) {
+          throw new Error(`Gagal membuat kampanye Creative Hub: ${campErr?.message ?? 'unknown'}`);
+        }
+        campaignId = createdCamp.id as string;
+      }
+
+      const defaultAngles = angles.length
+        ? angles
+        : [
+            {
+              title: `[BTS Pola & Bahan] ${articleName}`,
+              platform: 'tiktok',
+              hook: `Lihat detail pola & bahan asli ${articleName} sebelum rilis!`,
+              brief: `${patternSummary || 'Dokumentasikan proses pola, bahan, jahitan, dan QC sampel.'}\n\nSelling points: ${sellingPoints.join('; ')}`,
+              deliverable: 'Video vertikal 30-45s BTS Pola & Bahan',
+            },
+            {
+              title: `[Showcase Model & Fitting] ${articleName}`,
+              platform: 'instagram',
+              hook: `Detail siluet & jatuhnya ${articleName} saat dipakai.`,
+              brief: `${copywriting || 'Tampilkan fitting model dari depan, samping, dan close-up jahitan/aksesori.'}`,
+              deliverable: 'Reels / Video Fitting Showcase 30-45s',
+            },
+            {
+              title: `[Launch CTA] ${articleName}`,
+              platform: 'instagram',
+              hook: `${articleName} resmi rilis! Stok batch awal terbatas.`,
+              brief: `${copywriting}\n\nKeunggulan:\n- ${sellingPoints.join('\n- ')}`,
+              deliverable: 'Video Launch + Carousel Katalog',
+            },
+          ];
+
+      const validPlatforms = new Set(['instagram', 'tiktok', 'youtube', 'threads', 'x', 'facebook', 'marketplace']);
+      const taskRows = defaultAngles.slice(0, 6).map((angle) => {
+        const rawPlat = String(angle.platform ?? 'instagram').toLowerCase();
+        const platform = validPlatforms.has(rawPlat) ? rawPlat : 'instagram';
+        return {
+          campaign_id: campaignId,
+          business_unit_id: businessUnitId,
+          title: String(angle.title ?? `Konten ${articleName}`).slice(0, 155),
+          brief: [angle.hook ? `Hook 3s: ${angle.hook}` : '', angle.brief ?? ''].filter(Boolean).join('\n\n').slice(0, 1950),
+          platform,
+          status: 'todo',
+          workstream: 'creative',
+          output_type: 'video',
+          deliverable: String(angle.deliverable ?? 'Video Konten Launch').slice(0, 240),
+          publish_on: releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate) ? releaseDate : null,
+        };
+      });
+
+      const { data: insertedTasks, error: tasksErr } = await caller.admin
+        .from('creative_tasks')
+        .insert(taskRows)
+        .select('id, title, platform');
+      if (tasksErr) {
+        throw new Error(`Kampanye dibuat, namun gagal membuat tugas konten: ${tasksErr.message}`);
+      }
+
+      return res.status(200).json({
+        ok: true,
+        campaign: { id: campaignId, name: campaignName },
+        tasks_created: insertedTasks?.length ?? 0,
+        tasks: insertedTasks ?? [],
+        creative_url: '/launch/app/creative?section=campaigns',
+      });
     }
 
     return res.status(400).json({

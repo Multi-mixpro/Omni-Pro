@@ -271,6 +271,13 @@ export interface PatternSpecification {
   estimatedConsumption: number;
   unit: 'meter' | 'yard';
   notes: string;
+  silhouette?: string;
+  collarDetail?: string;
+  sleeveDetail?: string;
+  stitchingSpec?: string;
+  embellishmentSpec?: string;
+  gradingRule?: string;
+  patternFileUrl?: string;
   updatedAt: string;
 }
 
@@ -483,6 +490,8 @@ export interface Article {
   copywriting?: string;
   sellingPoints?: string[];
   launchChecklist?: { item: string; done: boolean }[];
+  syncedCreativeCampaignId?: string;
+  syncedCreativeAt?: string;
 
   // Metadata
   blockerCount: number;

@@ -320,3 +320,114 @@ export async function analyzeChannelPerformance(
     schema,
   );
 }
+
+export interface ProductSpecDraftInput {
+  articleCode: string;
+  articleName: string;
+  category: string;
+  subCategory?: string;
+  businessUnit?: string;
+  genderTarget?: string;
+  briefIntent?: string;
+  targetUser?: string;
+  materials?: string[];
+  colorways?: string[];
+  sizeSet?: string[];
+}
+
+export interface ProductSpecDraftResult {
+  silhouette: string;
+  collar_detail: string;
+  sleeve_detail: string;
+  stitching_spec: string;
+  embellishment_spec: string;
+  grading_rule: string;
+  estimated_consumption: number;
+  consumption_unit: 'meter' | 'yard';
+  marker_efficiency: number;
+  cutting_notes: string;
+  copywriting: string;
+  selling_points: string[];
+  content_angles: Array<{
+    title: string;
+    platform: 'instagram' | 'tiktok' | 'youtube';
+    hook: string;
+    brief: string;
+    deliverable: string;
+  }>;
+}
+
+export async function draftProductSpecWithGemini(
+  input: ProductSpecDraftInput,
+): Promise<ProductSpecDraftResult> {
+  const systemInstruction = [
+    'Kamu adalah Senior Technical Apparel Designer, Pattern Master & Creative Launch Strategist untuk brand fashion/apparel Indonesia (GG Supply, GUDSKUY, dll).',
+    'Susun spesifikasi teknis POLA & MODEL garmen yang presisi, realistis untuk konveksi/garment Indonesia, serta paket konten peluncuran produk yang siap dieksekusi di IG Reels, TikTok, dan YouTube Shorts.',
+    'Gunakan istilah teknis garmen yang jelas (obras 4 benang, overdeck 2 jarum, rantai pundak, bartack, seam allowance, arah serat, toleransi susut, drop-shoulder, boxy fit, dll).',
+    'Berikan estimasi konsumsi kain per pcs yang realistis (contoh: T-Shirt ~1.15-1.45m, Hoodie ~1.7-2.1m, Celana ~1.3-1.6m) dan efisiensi marker 78-88%.',
+    'Buat 3-4 content_angles yang berbeda (1. BTS Bahan & Pola, 2. Detail Model & Fitting, 3. Hook Launch & CTA Order) dalam Bahasa Indonesia.',
+  ].join('\n');
+
+  const prompt = [
+    `Kode Artikel: ${input.articleCode || '-'}`,
+    `Nama Artikel: ${input.articleName}`,
+    `Unit Bisnis / Brand: ${input.businessUnit || 'Brand Internal'}`,
+    `Kategori: ${input.category}${input.subCategory ? ` / ${input.subCategory}` : ''} (${input.genderTarget || 'Unisex'})`,
+    input.briefIntent ? `Brief / Konsep: ${input.briefIntent}` : '',
+    input.targetUser ? `Target Pemakai: ${input.targetUser}` : '',
+    input.materials?.length ? `Material BOM: ${input.materials.join(', ')}` : '',
+    input.colorways?.length ? `Varian Warna: ${input.colorways.join(', ')}` : '',
+    input.sizeSet?.length ? `Ukuran: ${input.sizeSet.join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const schema = {
+    type: 'object',
+    properties: {
+      silhouette: { type: 'string' },
+      collar_detail: { type: 'string' },
+      sleeve_detail: { type: 'string' },
+      stitching_spec: { type: 'string' },
+      embellishment_spec: { type: 'string' },
+      grading_rule: { type: 'string' },
+      estimated_consumption: { type: 'number' },
+      consumption_unit: { type: 'string', enum: ['meter', 'yard'] },
+      marker_efficiency: { type: 'number' },
+      cutting_notes: { type: 'string' },
+      copywriting: { type: 'string' },
+      selling_points: { type: 'array', items: { type: 'string' } },
+      content_angles: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            platform: { type: 'string', enum: ['instagram', 'tiktok', 'youtube'] },
+            hook: { type: 'string' },
+            brief: { type: 'string' },
+            deliverable: { type: 'string' },
+          },
+          required: ['title', 'platform', 'hook', 'brief', 'deliverable'],
+        },
+      },
+    },
+    required: [
+      'silhouette',
+      'collar_detail',
+      'sleeve_detail',
+      'stitching_spec',
+      'embellishment_spec',
+      'grading_rule',
+      'estimated_consumption',
+      'consumption_unit',
+      'marker_efficiency',
+      'cutting_notes',
+      'copywriting',
+      'selling_points',
+      'content_angles',
+    ],
+  };
+
+  return runStructuredGemini<ProductSpecDraftResult>(systemInstruction, prompt, schema);
+}

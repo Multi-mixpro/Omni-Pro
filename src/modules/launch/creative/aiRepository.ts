@@ -224,3 +224,66 @@ export function pushReportToTelegram(input: {
     ...input,
   });
 }
+
+export interface AiProductSpecDraft {
+  silhouette: string;
+  collar_detail: string;
+  sleeve_detail: string;
+  stitching_spec: string;
+  embellishment_spec: string;
+  grading_rule: string;
+  estimated_consumption: number;
+  consumption_unit: 'meter' | 'yard';
+  marker_efficiency: number;
+  cutting_notes: string;
+  copywriting: string;
+  selling_points: string[];
+  content_angles: Array<{
+    title: string;
+    platform: 'instagram' | 'tiktok' | 'youtube';
+    hook: string;
+    brief: string;
+    deliverable: string;
+  }>;
+}
+
+export function draftProductSpecWithAi(input: {
+  article_code?: string;
+  article_name: string;
+  category: string;
+  sub_category?: string;
+  business_unit?: string;
+  gender_target?: string;
+  brief_intent?: string;
+  target_user?: string;
+  materials?: string[];
+  colorways?: string[];
+  size_set?: string[];
+}) {
+  return callAiEndpoint<{ ok: true; result: AiProductSpecDraft }>({
+    action: 'draft_product_spec',
+    ...input,
+  });
+}
+
+export function syncArticleToCreativeWithAi(input: {
+  article_code?: string;
+  article_name: string;
+  business_unit?: string;
+  target_release_date?: string;
+  copywriting?: string;
+  pattern_summary?: string;
+  selling_points?: string[];
+  content_angles?: AiProductSpecDraft['content_angles'];
+}) {
+  return callAiEndpoint<{
+    ok: true;
+    campaign: { id: string; name: string };
+    tasks_created: number;
+    tasks: Array<{ id: string; title: string; platform: string }>;
+    creative_url: string;
+  }>({
+    action: 'sync_article_to_creative',
+    ...input,
+  });
+}
