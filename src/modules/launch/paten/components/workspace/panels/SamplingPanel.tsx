@@ -8,8 +8,10 @@ import {
   FlaskConical,
   Plus,
   Loader2,
+  Sparkles,
   Upload,
 } from 'lucide-react';
+import { draftProductSpecWithAi } from '@/modules/launch/creative/aiRepository';
 import { Article, SampleIteration, SampleFinding } from '../../../types';
 import { uploadArticleMedia } from '../../../services/media';
 import { optimizedImageUrl } from '../../../utils/cloudinary';
@@ -30,12 +32,78 @@ export const SamplingPanel: React.FC<SamplingPanelProps> = ({
   const [findingPhoto, setFindingPhoto] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [aiQcBusy, setAiQcBusy] = useState(false);
+  const [aiQcNotice, setAiQcNotice] = useState('');
+  const [aiQcError, setAiQcError] = useState('');
 
   const iterations = article.sampleIterations || [];
   const [selectedIterId, setSelectedIterId] = useState<string | null>(null);
   const latestSample =
     (selectedIterId ? iterations.find((i) => i.id === selectedIterId) : undefined) ??
     iterations[iterations.length - 1];
+
+  const handleAiGenerateQcChecklist = async () => {
+    setAiQcBusy(true);
+    setAiQcNotice('');
+    setAiQcError('');
+    try {
+      const res = await draftProductSpecWithAi({
+        scope: 'sampling_qc',
+        article_code: article.code,
+        article_name: article.name,
+        category: article.category,
+        sub_category: article.subCategory,
+        business_unit: article.businessUnit,
+        brief_intent: article.briefIntent,
+        materials: (article.materials ?? []).map((m) => m.materialName),
+      });
+      const qcItems = res.result.qc_findings || [];
+      if (!qcItems.length) {
+        setAiQcError('AI tidak menghasilkan poin QC. Coba lagi.');
+        return;
+      }
+      const newFindings: SampleFinding[] = qcItems.map((item) => ({
+        id: crypto.randomUUID(),
+        location: item.location,
+        severity: item.severity,
+        category: item.category,
+        note: item.note,
+        status: 'Open',
+      }));
+      let updatedIterations: SampleIteration[];
+      if (!latestSample) {
+        updatedIterations = [
+          {
+            id: crypto.randomUUID(),
+            iterationName: 'Sample V1',
+            dateReceived: new Date().toISOString().slice(0, 10),
+            workshopName: '',
+            targetSize: article.baseSize || article.sizeSet?.[0] || 'M',
+            colorwayName: article.colorways?.find((c) => c.isSampleColor)?.name || article.colorways?.[0]?.name || '',
+            status: 'Pending Review',
+            measurementActuals: [],
+            findings: newFindings,
+            decisionNote: '',
+            isGoldenSample: false,
+          },
+        ];
+      } else {
+        updatedIterations = iterations.map((s) =>
+          s.id === latestSample.id ? { ...s, findings: [...s.findings, ...newFindings] } : s,
+        );
+      }
+      onUpdateArticle({
+        ...article,
+        sampleIterations: updatedIterations,
+        lastUpdated: new Date().toISOString(),
+      });
+      setAiQcNotice(`✨ ${newFindings.length} poin inspeksi QC & Fitting Indo/ASEAN ditambahkan oleh AI.`);
+    } catch (err) {
+      setAiQcError(err instanceof Error ? err.message : 'Gagal membuat checklist QC AI.');
+    } finally {
+      setAiQcBusy(false);
+    }
+  };
 
   const handleCreateIteration = () => {
     const nextNumber = Math.min(iterations.length + 1, 3);
@@ -181,7 +249,17 @@ export const SamplingPanel: React.FC<SamplingPanelProps> = ({
   return (
     <div className="space-y-4 text-xs text-slate-900">
       {/* Sample Iterations Timeline Bar */}
-      <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+      {aiQcNotice && (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
+          {aiQcNotice}
+        </p>
+      )}
+      {aiQcError && (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-700">
+          {aiQcError}
+        </p>
+      )}
+      <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2">
         <div>
           <span className="font-bold text-xs text-slate-900">
             Sampel Terakhir: {latestSample?.iterationName || 'Sample V1'}
@@ -192,6 +270,15 @@ export const SamplingPanel: React.FC<SamplingPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs font-semibold">
+          <button
+            type="button"
+            disabled={aiQcBusy}
+            onClick={() => void handleAiGenerateQcChecklist()}
+            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {aiQcBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+            <span>{aiQcBusy ? 'Menyusun…' : 'Checklist QC AI'}</span>
+          </button>
           <button
             onClick={handleCreateIteration}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-700 hover:bg-slate-100"

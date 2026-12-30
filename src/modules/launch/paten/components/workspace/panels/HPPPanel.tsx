@@ -200,6 +200,7 @@ export const HPPPanel: React.FC<HPPPanelProps> = ({
     setAiError('');
     try {
       const res = await draftProductSpecWithAi({
+        scope: 'pricing',
         article_code: article.code,
         article_name: article.name,
         category: article.category,

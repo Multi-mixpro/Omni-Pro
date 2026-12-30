@@ -465,6 +465,468 @@ export interface ProductSpecDraftResult {
   recommended_target_msrp: number;
 }
 
+export type ProductAiScope =
+  | 'recommendations'
+  | 'colors'
+  | 'materials'
+  | 'size_chart'
+  | 'sides'
+  | 'pattern'
+  | 'pricing'
+  | 'sampling_qc'
+  | 'full';
+
+export interface ProductSectionDraftResult {
+  scope: ProductAiScope;
+  recommended_colorways?: ProductSpecDraftResult['recommended_colorways'];
+  recommended_materials?: ProductSpecDraftResult['recommended_materials'];
+  embroidery_specs?: ProductSpecDraftResult['embroidery_specs'];
+  side_briefs?: ProductSpecDraftResult['side_briefs'];
+  pattern_pieces?: ProductSpecDraftResult['pattern_pieces'];
+  silhouette?: string;
+  collar_detail?: string;
+  sleeve_detail?: string;
+  stitching_spec?: string;
+  embellishment_spec?: string;
+  grading_rule?: string;
+  seam_allowance_default_cm?: number;
+  shrinkage_tolerance?: string;
+  estimated_consumption?: number;
+  consumption_unit?: 'meter' | 'yard';
+  marker_efficiency?: number;
+  cutting_notes?: string;
+  copywriting?: string;
+  selling_points?: string[];
+  recommended_cost_components?: ProductSpecDraftResult['recommended_cost_components'];
+  recommended_target_hpp?: number;
+  recommended_target_msrp?: number;
+  size_standard?: string;
+  size_chart_rows?: Array<{
+    field_name: string;
+    tolerance: number;
+    values: Array<{ size: string; cm: number }>;
+  }>;
+  qc_findings?: Array<{
+    location: string;
+    severity: 'Critical' | 'Major' | 'Minor';
+    category: 'Fitting' | 'Pattern' | 'Sewing' | 'Fabric' | 'Trims';
+    note: string;
+  }>;
+}
+
+/**
+ * Fast Modular Gemini Product Spec Generator (3-6s per focused scope — eliminates Vercel 504 timeouts!).
+ */
+export async function draftProductSectionWithGemini(
+  input: ProductSpecDraftInput & { sizeStandard?: string },
+  scope: ProductAiScope,
+): Promise<ProductSectionDraftResult> {
+  const basePrompt = [
+    `Kode: ${input.articleCode || '-'} | Artikel: ${input.articleName}`,
+    `Brand: ${input.businessUnit || 'Brand Lokal Indonesia'} | Kategori: ${input.category}${input.subCategory ? ` / ${input.subCategory}` : ''} (${input.genderTarget || 'Unisex'})`,
+    input.briefIntent ? `Brief: ${input.briefIntent.slice(0, 350)}` : '',
+    input.targetUser ? `Target: ${input.targetUser.slice(0, 200)}` : '',
+    input.materials?.length ? `Material saat ini: ${input.materials.slice(0, 6).join(', ')}` : '',
+    input.colorways?.length ? `Warna saat ini: ${input.colorways.slice(0, 6).join(', ')}` : '',
+    input.sizeSet?.length ? `Ukuran: ${input.sizeSet.join(', ')}` : 'Ukuran: S, M, L, XL, 2XL',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  if (scope === 'colors') {
+    const res = await runStructuredGemini<Pick<ProductSectionDraftResult, 'recommended_colorways'>>(
+      'Kamu Creative Director Brand Apparel Indonesia. Rekomendasikan 5 varian warna komersial Indonesia (kombinasi solid & 2-tone menarik, hindari warna yang sudah ada). Ringkas & konkret dalam Bahasa Indonesia.',
+      basePrompt,
+      {
+        type: 'object',
+        properties: {
+          recommended_colorways: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                code: { type: 'string' },
+                name: { type: 'string' },
+                hex: { type: 'string' },
+                secondary_hex: { type: 'string' },
+                combo_parts_note: { type: 'string' },
+                rationale: { type: 'string' },
+              },
+              required: ['code', 'name', 'hex', 'combo_parts_note', 'rationale'],
+            },
+          },
+        },
+        required: ['recommended_colorways'],
+      },
+    );
+    return { scope, ...res };
+  }
+
+  if (scope === 'materials') {
+    const res = await runStructuredGemini<Pick<ProductSectionDraftResult, 'recommended_materials'>>(
+      'Kamu Material Specialist garmen Indonesia. Berikan 6 item Material & Aksesoris Knowledge TANPA harga (kain utama, furing/lining, rib/kombinasi, zipper/stopper/eyelet, benang/bisban, label/hangtag) lengkap dengan komposisi, GSM/berat, handfeel/finishing, lebar, konsumsi per pcs & catatan teknis. Ringkas dalam Bahasa Indonesia.',
+      basePrompt,
+      {
+        type: 'object',
+        properties: {
+          recommended_materials: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                material_name: { type: 'string' },
+                group: {
+                  type: 'string',
+                  enum: ['main_fabric', 'lining', 'interlining', 'rib', 'zipper', 'button', 'thread', 'label', 'packaging', 'accessory'],
+                },
+                usage_area: { type: 'string' },
+                composition: { type: 'string' },
+                gsm_or_weight: { type: 'string' },
+                handfeel_or_finish: { type: 'string' },
+                width_spec: { type: 'string' },
+                net_consumption: { type: 'number' },
+                consumption_unit: { type: 'string' },
+                waste_percent: { type: 'number' },
+                shrinkage_note: { type: 'string' },
+                technical_note: { type: 'string' },
+              },
+              required: [
+                'material_name', 'group', 'usage_area', 'composition', 'gsm_or_weight',
+                'handfeel_or_finish', 'width_spec', 'net_consumption', 'consumption_unit',
+                'waste_percent', 'shrinkage_note', 'technical_note',
+              ],
+            },
+          },
+        },
+        required: ['recommended_materials'],
+      },
+    );
+    return { scope, ...res };
+  }
+
+  if (scope === 'recommendations') {
+    const res = await runStructuredGemini<
+      Pick<ProductSectionDraftResult, 'recommended_colorways' | 'embroidery_specs' | 'recommended_materials'>
+    >(
+      'Kamu Senior Apparel Product Developer Indonesia. Buat paket rekomendasi kurasi RINGKAS & CEPAT (tanpa harga): (1) 4 varian warna komersial baru (solid/2-tone), (2) 4 titik aplikasi grafis di berbagai sisi (Dada Kiri/Kanan, Lengan Kiri/Kanan, Punggung, Hem/Dalam) memadukan Bordir 3D/Flat, Patch Rubber / PVC, Patch Woven / Leather, dan Sablon Plastisol/Puff/DTF dengan side_key akurat, (3) 5 item Material & Aksesoris Knowledge (kain utama, furing, rib, zipper/stopper/bisban, label) lengkap GSM/komposisi/pemakaian per pcs tanpa harga.',
+      basePrompt,
+      {
+        type: 'object',
+        properties: {
+          recommended_colorways: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                code: { type: 'string' },
+                name: { type: 'string' },
+                hex: { type: 'string' },
+                secondary_hex: { type: 'string' },
+                combo_parts_note: { type: 'string' },
+                rationale: { type: 'string' },
+              },
+              required: ['code', 'name', 'hex', 'combo_parts_note', 'rationale'],
+            },
+          },
+          embroidery_specs: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                code: { type: 'string' },
+                name: { type: 'string' },
+                technique: {
+                  type: 'string',
+                  enum: [
+                    'Bordir Komputer Flat', 'Bordir 3D Timbul', 'Bordir Chainstitch', 'Bordir Appliqué / Towel',
+                    'Patch Rubber / PVC', 'Patch Woven / Leather', 'Sablon Plastisol', 'Sablon Rubber / Waterbased',
+                    'Sablon High-Density / Puff', 'Sablon DTF / Heat Transfer', 'Woven / Rubber / Leather Patch', 'Lainnya',
+                  ],
+                },
+                placement: { type: 'string' },
+                side_key: { type: 'string', enum: ['front', 'back', 'left_side', 'right_side', 'inside', 'detail_packaging'] },
+                position_anchor: { type: 'string' },
+                width_cm: { type: 'number' },
+                height_cm: { type: 'number' },
+                stitch_or_mesh: { type: 'string' },
+                thread_or_ink_spec: { type: 'string' },
+                backing_spec: { type: 'string' },
+                estimated_cost_idr: { type: 'number' },
+                production_notes: { type: 'string' },
+              },
+              required: [
+                'code', 'name', 'technique', 'placement', 'side_key', 'position_anchor',
+                'width_cm', 'height_cm', 'stitch_or_mesh', 'thread_or_ink_spec', 'backing_spec',
+                'estimated_cost_idr', 'production_notes',
+              ],
+            },
+          },
+          recommended_materials: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                material_name: { type: 'string' },
+                group: {
+                  type: 'string',
+                  enum: ['main_fabric', 'lining', 'interlining', 'rib', 'zipper', 'button', 'thread', 'label', 'packaging', 'accessory'],
+                },
+                usage_area: { type: 'string' },
+                composition: { type: 'string' },
+                gsm_or_weight: { type: 'string' },
+                handfeel_or_finish: { type: 'string' },
+                width_spec: { type: 'string' },
+                net_consumption: { type: 'number' },
+                consumption_unit: { type: 'string' },
+                waste_percent: { type: 'number' },
+                shrinkage_note: { type: 'string' },
+                technical_note: { type: 'string' },
+              },
+              required: [
+                'material_name', 'group', 'usage_area', 'composition', 'gsm_or_weight',
+                'handfeel_or_finish', 'width_spec', 'net_consumption', 'consumption_unit',
+                'waste_percent', 'shrinkage_note', 'technical_note',
+              ],
+            },
+          },
+        },
+        required: ['recommended_colorways', 'embroidery_specs', 'recommended_materials'],
+      },
+    );
+    return { scope, ...res };
+  }
+
+  if (scope === 'sides') {
+    const res = await runStructuredGemini<Pick<ProductSectionDraftResult, 'side_briefs'>>(
+      'Kamu Technical Garment Designer Indonesia. Susun brief teknis 6 sisi yang ringkas, jelas & siap produksi pabrik: front, back, left_side, right_side, inside, detail_packaging.',
+      basePrompt,
+      {
+        type: 'object',
+        properties: {
+          side_briefs: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                side_key: { type: 'string', enum: ['front', 'back', 'left_side', 'right_side', 'inside', 'detail_packaging'] },
+                summary: { type: 'string' },
+                construction_callouts: { type: 'string' },
+                embellishment_callouts: { type: 'string' },
+              },
+              required: ['side_key', 'summary', 'construction_callouts', 'embellishment_callouts'],
+            },
+          },
+        },
+        required: ['side_briefs'],
+      },
+    );
+    return { scope, ...res };
+  }
+
+  if (scope === 'size_chart') {
+    const standard = input.sizeStandard || 'Standar Indonesia / ASEAN (Reguler)';
+    const sizes = input.sizeSet?.length ? input.sizeSet : ['S', 'M', 'L', 'XL', '2XL'];
+    const res = await runStructuredGemini<Pick<ProductSectionDraftResult, 'size_standard' | 'size_chart_rows'>>(
+      [
+        'Kamu Pattern Master & Sizing Specialist untuk postur tubuh Indonesia / ASEAN.',
+        `Gunakan standar ukuran: ${standard}. Pastikan semua angka dalam sentimeter (cm) realistis untuk pasar Indonesia/ASEAN (bukan US oversize kecuali diminta Boxy/Oversize Lokal).`,
+        `Wajib buat 6 variabel pengukuran utama (Points of Measure) sesuai kategori produk untuk ukuran persis ini: ${sizes.join(', ')}.`,
+      ].join('\n'),
+      basePrompt,
+      {
+        type: 'object',
+        properties: {
+          size_standard: { type: 'string' },
+          size_chart_rows: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                field_name: { type: 'string' },
+                tolerance: { type: 'number' },
+                values: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      size: { type: 'string' },
+                      cm: { type: 'number' },
+                    },
+                    required: ['size', 'cm'],
+                  },
+                },
+              },
+              required: ['field_name', 'tolerance', 'values'],
+            },
+          },
+        },
+        required: ['size_standard', 'size_chart_rows'],
+      },
+    );
+    return { scope, ...res };
+  }
+
+  if (scope === 'pricing') {
+    const res = await runStructuredGemini<
+      Pick<ProductSectionDraftResult, 'recommended_cost_components' | 'recommended_target_hpp' | 'recommended_target_msrp'>
+    >(
+      'Kamu Garment Costing & Pricing Specialist pabrik konveksi Indonesia. Berikan estimasi realistis komponen biaya produksi (CMT Potong/Jahit, Finishing/QC, Hangtag/Polybag) + target HPP & harga jual retail MSRP Indonesia (>= 2.2x HPP, dibulatkan ke Rp X9.000).',
+      basePrompt,
+      {
+        type: 'object',
+        properties: {
+          recommended_cost_components: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                category: { type: 'string', enum: ['CMT & Service', 'Packaging & Logistics', 'Overhead'] },
+                amount: { type: 'number' },
+              },
+              required: ['name', 'category', 'amount'],
+            },
+          },
+          recommended_target_hpp: { type: 'number' },
+          recommended_target_msrp: { type: 'number' },
+        },
+        required: ['recommended_cost_components', 'recommended_target_hpp', 'recommended_target_msrp'],
+      },
+    );
+    return { scope, ...res };
+  }
+
+  if (scope === 'sampling_qc') {
+    const res = await runStructuredGemini<Pick<ProductSectionDraftResult, 'qc_findings'>>(
+      'Kamu QC & Fitting Inspector garmen Indonesia. Buat 5 poin pengecekan kritis saat fitting Sample V1 (ukuran ASEAN/Indo, kerung lengan/pesak, kerapian jahitan/bisban, kekuatan bordir/patch rubber/sablon, dan aksesoris zipper/stopper) dalam Bahasa Indonesia singkat.',
+      basePrompt,
+      {
+        type: 'object',
+        properties: {
+          qc_findings: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                location: { type: 'string' },
+                severity: { type: 'string', enum: ['Critical', 'Major', 'Minor'] },
+                category: { type: 'string', enum: ['Fitting', 'Pattern', 'Sewing', 'Fabric', 'Trims'] },
+                note: { type: 'string' },
+              },
+              required: ['location', 'severity', 'category', 'note'],
+            },
+          },
+        },
+        required: ['qc_findings'],
+      },
+    );
+    return { scope, ...res };
+  }
+
+  if (scope === 'pattern') {
+    const res = await runStructuredGemini<
+      Pick<
+        ProductSectionDraftResult,
+        | 'silhouette'
+        | 'collar_detail'
+        | 'sleeve_detail'
+        | 'stitching_spec'
+        | 'embellishment_spec'
+        | 'grading_rule'
+        | 'seam_allowance_default_cm'
+        | 'shrinkage_tolerance'
+        | 'estimated_consumption'
+        | 'consumption_unit'
+        | 'marker_efficiency'
+        | 'cutting_notes'
+        | 'pattern_pieces'
+        | 'embroidery_specs'
+      >
+    >(
+      'Kamu Pattern Master & Embroidery/Patch Technologist Indonesia. Susun spesifikasi pola ringkas, 5-6 panel potong utama (pattern_pieces), dan 3-4 detail bordir/patch rubber/sablon (embroidery_specs dengan side_key akurat, estimated_cost_idr=0). Gunakan standar grading tubuh Indonesia/ASEAN.',
+      basePrompt,
+      {
+        type: 'object',
+        properties: {
+          silhouette: { type: 'string' },
+          collar_detail: { type: 'string' },
+          sleeve_detail: { type: 'string' },
+          stitching_spec: { type: 'string' },
+          embellishment_spec: { type: 'string' },
+          grading_rule: { type: 'string' },
+          seam_allowance_default_cm: { type: 'number' },
+          shrinkage_tolerance: { type: 'string' },
+          estimated_consumption: { type: 'number' },
+          consumption_unit: { type: 'string', enum: ['meter', 'yard'] },
+          marker_efficiency: { type: 'number' },
+          cutting_notes: { type: 'string' },
+          pattern_pieces: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                part_code: { type: 'string' },
+                part_name: { type: 'string' },
+                material_layer: {
+                  type: 'string',
+                  enum: ['Main Fabric', 'Lining / Furing', 'Rib / Knit', 'Interlining / Kain Keras', 'Contrast / Kombinasi'],
+                },
+                cut_qty: { type: 'number' },
+                grainline: { type: 'string', enum: ['Lurus (Straight)', 'Bias (45°)', 'Melintang (Cross)', 'Lipat (On Fold)'] },
+                seam_allowance_cm: { type: 'number' },
+                notes: { type: 'string' },
+              },
+              required: ['part_code', 'part_name', 'material_layer', 'cut_qty', 'grainline', 'seam_allowance_cm', 'notes'],
+            },
+          },
+          embroidery_specs: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                code: { type: 'string' },
+                name: { type: 'string' },
+                technique: {
+                  type: 'string',
+                  enum: [
+                    'Bordir Komputer Flat', 'Bordir 3D Timbul', 'Bordir Chainstitch', 'Bordir Appliqué / Towel',
+                    'Patch Rubber / PVC', 'Patch Woven / Leather', 'Sablon Plastisol', 'Sablon Rubber / Waterbased',
+                    'Sablon High-Density / Puff', 'Sablon DTF / Heat Transfer', 'Woven / Rubber / Leather Patch', 'Lainnya',
+                  ],
+                },
+                placement: { type: 'string' },
+                side_key: { type: 'string', enum: ['front', 'back', 'left_side', 'right_side', 'inside', 'detail_packaging'] },
+                position_anchor: { type: 'string' },
+                width_cm: { type: 'number' },
+                height_cm: { type: 'number' },
+                stitch_or_mesh: { type: 'string' },
+                thread_or_ink_spec: { type: 'string' },
+                backing_spec: { type: 'string' },
+                estimated_cost_idr: { type: 'number' },
+                production_notes: { type: 'string' },
+              },
+              required: [
+                'code', 'name', 'technique', 'placement', 'side_key', 'position_anchor',
+                'width_cm', 'height_cm', 'stitch_or_mesh', 'thread_or_ink_spec', 'backing_spec',
+                'estimated_cost_idr', 'production_notes',
+              ],
+            },
+          },
+        },
+        required: [
+          'silhouette', 'collar_detail', 'sleeve_detail', 'stitching_spec', 'embellishment_spec',
+          'grading_rule', 'seam_allowance_default_cm', 'shrinkage_tolerance', 'estimated_consumption',
+          'consumption_unit', 'marker_efficiency', 'cutting_notes', 'pattern_pieces', 'embroidery_specs',
+        ],
+      },
+    );
+    return { scope, ...res };
+  }
+
+  const full = await draftProductSpecWithGemini(input);
+  return { scope: 'full', ...full };
+}
+
 export async function draftProductSpecWithGemini(
   input: ProductSpecDraftInput,
 ): Promise<ProductSpecDraftResult> {
@@ -873,20 +1335,23 @@ export async function researchContentTopicsWithGemini(
       .filter(Boolean)
       .join(' ');
 
-    const searchInteraction = await ai.interactions.create({
-      model: DEFAULT_GEMINI_MODEL,
-      input: searchPrompt,
-      tools: [{ type: 'google_search' }],
-      store: false,
-    });
+    const searchInteraction = await Promise.race([
+      ai.interactions.create({
+        model: DEFAULT_GEMINI_MODEL,
+        input: searchPrompt,
+        tools: [{ type: 'google_search' }],
+        store: false,
+      }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 12_000)),
+    ]);
 
-    if (searchInteraction.output_text?.trim()) {
-      liveContext = searchInteraction.output_text.trim().slice(0, 3500);
+    if (searchInteraction?.output_text?.trim()) {
+      liveContext = searchInteraction.output_text.trim().slice(0, 2600);
       usedLiveWebSearch = true;
     }
 
     // Extract clickable web citations from interaction outputs if present
-    const rawOutputs = (searchInteraction as unknown as { outputs?: Array<Record<string, unknown>> }).outputs ?? [];
+    const rawOutputs = (searchInteraction as unknown as { outputs?: Array<Record<string, unknown>> } | null)?.outputs ?? [];
     const seenUrls = new Set<string>();
     for (const out of rawOutputs) {
       const results = (out.result ?? out.results ?? []) as Array<Record<string, unknown>>;

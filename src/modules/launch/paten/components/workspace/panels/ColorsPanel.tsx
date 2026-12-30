@@ -46,6 +46,7 @@ export const ColorsPanel: React.FC<ColorsPanelProps> = ({ article, onUpdateArtic
     setAiColorError('');
     try {
       const res = await draftProductSpecWithAi({
+        scope: 'colors',
         article_code: article.code,
         article_name: article.name,
         category: article.category,

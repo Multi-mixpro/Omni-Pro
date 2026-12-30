@@ -137,6 +137,7 @@ export const RecommendationQueuePanel: React.FC<RecommendationQueuePanelProps> =
     setError('');
     try {
       const res = await draftProductSpecWithAi({
+        scope: 'recommendations',
         article_code: article.code,
         article_name: article.name,
         category: article.category,

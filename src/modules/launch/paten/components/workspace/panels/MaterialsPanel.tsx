@@ -17,9 +17,12 @@ import {
   CheckSquare,
   Square,
   Layers,
+  Loader2,
+  Sparkles,
   X,
   Ruler,
 } from 'lucide-react';
+import { draftProductSpecWithAi } from '@/modules/launch/creative/aiRepository';
 import { Article, ArticleBOMItem, MaterialMaster, Supplier } from '../../../types';
 import { ConfirmDeleteButton } from '../../shared/ConfirmDeleteButton';
 import { formatIDR } from '../../../utils/calculations';
@@ -63,6 +66,75 @@ export const MaterialsPanel: React.FC<MaterialsPanelProps> = ({
   const [kmUnit, setKmUnit] = useState('meter');
   const [kmWaste, setKmWaste] = useState('3');
   const [kmNote, setKmNote] = useState('');
+  const [aiMatBusy, setAiMatBusy] = useState(false);
+  const [aiMatNotice, setAiMatNotice] = useState('');
+  const [aiMatError, setAiMatError] = useState('');
+
+  const handleAiSuggestMaterials = async () => {
+    setAiMatBusy(true);
+    setAiMatNotice('');
+    setAiMatError('');
+    try {
+      const res = await draftProductSpecWithAi({
+        scope: 'materials',
+        article_code: article.code,
+        article_name: article.name,
+        category: article.category,
+        sub_category: article.subCategory,
+        business_unit: article.businessUnit,
+        gender_target: article.genderTarget,
+        brief_intent: article.briefIntent,
+        materials: (article.materials ?? []).map((m) => `${m.materialName} (${m.usageArea})`),
+      });
+      const recs = res.result.recommended_materials || [];
+      const existingKeys = new Set(
+        (article.materials || []).map((m) => `${m.materialName}:${m.usageArea}`.toLowerCase()),
+      );
+      const additions: ArticleBOMItem[] = recs
+        .filter((r) => r.material_name && !existingKeys.has(`${r.material_name}:${r.usage_area}`.toLowerCase()))
+        .map((r) => {
+          const net = Number(r.net_consumption) || 1;
+          const waste = Number(r.waste_percent) || 3;
+          return {
+            id: crypto.randomUUID(),
+            materialId: `ai-mat-${crypto.randomUUID().slice(0, 8)}`,
+            materialName: r.material_name,
+            group: r.group,
+            usageArea: r.usage_area,
+            supplierId: '',
+            supplierName: 'Riset Material AI (Harga Menyusul)',
+            netConsumption: net,
+            consumptionUnit: r.consumption_unit || 'meter',
+            wastePercent: waste,
+            grossConsumption: Number((net * (1 + waste / 100)).toFixed(2)),
+            effectiveUnitPrice: 0,
+            priceSourceStatus: 'Manual',
+            costPerProduct: 0,
+            isCustomPrice: false,
+            composition: r.composition,
+            gsmOrWeight: r.gsm_or_weight,
+            handfeelOrFinish: r.handfeel_or_finish,
+            widthSpec: r.width_spec,
+            shrinkageNote: r.shrinkage_note,
+            technicalNote: r.technical_note,
+          };
+        });
+      if (!additions.length) {
+        setAiMatNotice('Semua rekomendasi material AI sudah tercantum pada BOM artikel ini.');
+      } else {
+        onUpdateArticle({
+          ...article,
+          materials: [...(article.materials || []), ...additions],
+          lastUpdated: new Date().toISOString(),
+        });
+        setAiMatNotice(`✨ ${additions.length} detail kain & aksesoris ditambahkan oleh AI (harga menyusul / Rp 0).`);
+      }
+    } catch (err) {
+      setAiMatError(err instanceof Error ? err.message : 'Gagal riset material dengan AI.');
+    } finally {
+      setAiMatBusy(false);
+    }
+  };
 
   const handleAddMaterialKnowledge = (e: React.FormEvent) => {
     e.preventDefault();
@@ -452,21 +524,41 @@ export const MaterialsPanel: React.FC<MaterialsPanelProps> = ({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            disabled={aiMatBusy}
+            onClick={() => void handleAiSuggestMaterials()}
+            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {aiMatBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            <span>{aiMatBusy ? 'Meriset…' : 'Riset Material AI'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setShowKnowledgeForm((prev) => !prev)}
             className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 text-xs font-bold hover:bg-indigo-100 transition-colors cursor-pointer"
           >
             <Layers className="w-3.5 h-3.5" />
-            <span>{showKnowledgeForm ? 'Tutup Form Riset' : '+ Material Knowledge (Tanpa Harga)'}</span>
+            <span>{showKnowledgeForm ? 'Tutup Form' : '+ Manual (Tanpa Harga)'}</span>
           </button>
           <button
             onClick={handleOpenAddModal}
             className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#087E79] text-white text-xs font-bold hover:bg-[#066864] transition-colors shadow-2xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Pilih Multi-Material (Resep BOM)</span>
+            <span>Master BOM</span>
           </button>
         </div>
       </div>
+
+      {aiMatNotice && (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800">
+          {aiMatNotice}
+        </p>
+      )}
+      {aiMatError && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">
+          {aiMatError}
+        </p>
+      )}
 
       {showKnowledgeForm && (
         <form

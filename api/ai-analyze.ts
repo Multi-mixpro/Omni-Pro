@@ -26,11 +26,13 @@ import {
 import {
   analyzeChannelPerformance,
   draftArticleBriefWithGemini,
+  draftProductSectionWithGemini,
   draftProductSpecWithGemini,
   generateVideoScript,
   researchContentTopicsWithGemini,
   scoreReferenceIdea,
   type PerformanceAnalysisResult,
+  type ProductAiScope,
 } from '../server/geminiCreative.js';
 import { syncCloudAccounts } from '../server/socialSync.js';
 import { broadcastToAllowedChats, escapeHtml } from '../server/telegramBot.js';
@@ -339,7 +341,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!articleName) {
         return res.status(400).json({ error: 'Nama artikel wajib diisi.' });
       }
-      const result = await draftProductSpecWithGemini({
+      const validScopes = new Set<ProductAiScope>([
+        'recommendations',
+        'colors',
+        'materials',
+        'size_chart',
+        'sides',
+        'pattern',
+        'pricing',
+        'sampling_qc',
+        'full',
+      ]);
+      const rawScope = String(req.body?.scope ?? 'pattern').trim() as ProductAiScope;
+      const scope: ProductAiScope = validScopes.has(rawScope) ? rawScope : 'pattern';
+
+      const baseInput = {
         articleCode: String(req.body?.article_code ?? '').trim(),
         articleName,
         category: String(req.body?.category ?? 'T-Shirt / Shirt').trim(),
@@ -351,10 +367,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         materials: Array.isArray(req.body?.materials) ? req.body.materials.map(String) : undefined,
         colorways: Array.isArray(req.body?.colorways) ? req.body.colorways.map(String) : undefined,
         sizeSet: Array.isArray(req.body?.size_set) ? req.body.size_set.map(String) : undefined,
-      });
+        sizeStandard: String(req.body?.size_standard ?? '').trim() || undefined,
+      };
+
+      const result =
+        scope === 'full'
+          ? await draftProductSpecWithGemini(baseInput)
+          : await draftProductSectionWithGemini(baseInput, scope);
 
       // PATEN product spec drafts belong strictly to Product Launch OS — do not pollute Creative Hub AI history.
-      return res.status(200).json({ ok: true, result });
+      return res.status(200).json({ ok: true, scope, result });
     }
 
     if (action === 'draft_article_brief') {

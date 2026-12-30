@@ -93,6 +93,9 @@ async function callAiEndpoint<T>(body: Record<string, unknown>, signal?: AbortSi
   });
   const payload = (await response.json().catch(() => ({}))) as { error?: string } & T;
   if (!response.ok) {
+    if (response.status === 504 || response.status === 502) {
+      throw new Error('Server AI sedang padat/timeout (504). Silakan klik ulang — sekarang proses sudah dipecah cepat per bagian.');
+    }
     throw new Error(payload.error || `Gagal memanggil AI Gemini (${response.status}).`);
   }
   return payload;
@@ -377,9 +380,34 @@ export interface AiProductSpecDraft {
   }>;
   recommended_target_hpp?: number;
   recommended_target_msrp?: number;
+  size_standard?: string;
+  size_chart_rows?: Array<{
+    field_name: string;
+    tolerance: number;
+    values: Array<{ size: string; cm: number }>;
+  }>;
+  qc_findings?: Array<{
+    location: string;
+    severity: 'Critical' | 'Major' | 'Minor';
+    category: 'Fitting' | 'Pattern' | 'Sewing' | 'Fabric' | 'Trims';
+    note: string;
+  }>;
 }
 
+export type AiProductSpecScope =
+  | 'recommendations'
+  | 'colors'
+  | 'materials'
+  | 'size_chart'
+  | 'sides'
+  | 'pattern'
+  | 'pricing'
+  | 'sampling_qc'
+  | 'full';
+
 export function draftProductSpecWithAi(input: {
+  scope?: AiProductSpecScope;
+  size_standard?: string;
   article_code?: string;
   article_name: string;
   category: string;
@@ -392,7 +420,7 @@ export function draftProductSpecWithAi(input: {
   colorways?: string[];
   size_set?: string[];
 }) {
-  return callAiEndpoint<{ ok: true; result: AiProductSpecDraft }>({
+  return callAiEndpoint<{ ok: true; scope?: AiProductSpecScope; result: AiProductSpecDraft }>({
     action: 'draft_product_spec',
     ...input,
   });

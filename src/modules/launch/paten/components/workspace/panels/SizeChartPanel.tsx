@@ -12,7 +12,9 @@ import {
   Sparkles,
   Search,
   Lock,
+  Loader2,
 } from 'lucide-react';
+import { draftProductSpecWithAi } from '@/modules/launch/creative/aiRepository';
 import { Article, SizeChartRow, MeasurementField, CategoryType } from '../../../types';
 import {
   MEASUREMENT_FIELDS,
@@ -20,6 +22,8 @@ import {
   requiredFieldsForCategory,
   buildCategoryDefaultSizeChart,
   generateDefaultTargetValues,
+  SIZE_STANDARD_LABELS,
+  type SizeStandardKey,
 } from '../../../data/measurementFields';
 
 interface SizeChartPanelProps {
@@ -68,6 +72,92 @@ export const SizeChartPanel: React.FC<SizeChartPanelProps> = ({
   const [modalSearchQuery, setModalSearchQuery] = useState<string>('');
   const [customFieldName, setCustomFieldName] = useState('');
   const [customTolerance, setCustomTolerance] = useState(1.0);
+  const [sizeStandard, setSizeStandard] = useState<SizeStandardKey>('id_asean_regular');
+  const [aiSizeBusy, setAiSizeBusy] = useState(false);
+  const [aiSizeNotice, setAiSizeNotice] = useState('');
+  const [aiSizeError, setAiSizeError] = useState('');
+
+  const handleApplyRegionalStandard = (nextStd: SizeStandardKey) => {
+    setSizeStandard(nextStd);
+    const templateChart = buildCategoryDefaultSizeChart(article.category, sizes, nextStd);
+    const existing = article.sizeChart || [];
+    const merged: SizeChartRow[] = templateChart.map((templateRow) => {
+      const previous = existing.find(
+        (row) => row.fieldId === templateRow.fieldId || row.fieldName === templateRow.fieldName,
+      );
+      if (!previous?.bakedSizes?.length) return templateRow;
+      const targetValues = { ...templateRow.targetValues };
+      previous.bakedSizes.forEach((sizeCode) => {
+        if (previous.targetValues[sizeCode] !== undefined) {
+          targetValues[sizeCode] = previous.targetValues[sizeCode];
+        }
+      });
+      return {
+        ...templateRow,
+        targetValues,
+        tolerance: previous.tolerance,
+        sampleActualValues: previous.sampleActualValues,
+        bakedSizes: previous.bakedSizes,
+      };
+    });
+    onUpdateArticle({
+      ...article,
+      sizeChart: merged,
+      lastUpdated: new Date().toISOString(),
+    });
+    setAiSizeNotice(`Standar ukuran diterapkan: ${SIZE_STANDARD_LABELS[nextStd].label}.`);
+  };
+
+  const handleAiGenerateSizeChart = async () => {
+    setAiSizeBusy(true);
+    setAiSizeNotice('');
+    setAiSizeError('');
+    try {
+      const res = await draftProductSpecWithAi({
+        scope: 'size_chart',
+        size_standard: SIZE_STANDARD_LABELS[sizeStandard].label,
+        article_code: article.code,
+        article_name: article.name,
+        category: article.category,
+        sub_category: article.subCategory,
+        business_unit: article.businessUnit,
+        gender_target: article.genderTarget,
+        brief_intent: article.briefIntent,
+        size_set: sizes,
+      });
+      const rows = res.result.size_chart_rows || [];
+      if (!rows.length) {
+        setAiSizeError('AI tidak mengembalikan baris size chart. Silakan coba lagi.');
+        return;
+      }
+      const nextRows: SizeChartRow[] = rows.map((r, idx) => {
+        const targetValues: Record<string, number> = {};
+        for (const sz of sizes) {
+          const found = r.values.find((v) => v.size.trim().toUpperCase() === sz.trim().toUpperCase());
+          if (found && Number.isFinite(found.cm)) {
+            targetValues[sz] = Number(found.cm);
+          }
+        }
+        return {
+          fieldId: `ai-sz-${idx + 1}`,
+          fieldName: r.field_name,
+          tolerance: Number(r.tolerance) || 1.0,
+          targetValues,
+          sampleActualValues: {},
+        };
+      });
+      onUpdateArticle({
+        ...article,
+        sizeChart: nextRows,
+        lastUpdated: new Date().toISOString(),
+      });
+      setAiSizeNotice(`✨ Size chart ${SIZE_STANDARD_LABELS[sizeStandard].shortLabel} berhasil disusun AI Gemini!`);
+    } catch (err) {
+      setAiSizeError(err instanceof Error ? err.message : 'Gagal menyusun size chart AI.');
+    } finally {
+      setAiSizeBusy(false);
+    }
+  };
 
   const rawSizes = article.sizeSet && article.sizeSet.length > 0 ? article.sizeSet : ['S', 'M', 'L', 'XL', '2XL'];
   const sizes = sortSizesSequentially(rawSizes);
@@ -82,7 +172,7 @@ export const SizeChartPanel: React.FC<SizeChartPanelProps> = ({
   useEffect(() => {
     const currentChart = article.sizeChart || [];
     if (currentChart.length === 0) {
-      const synced = buildCategoryDefaultSizeChart(article.category, sizes);
+      const synced = buildCategoryDefaultSizeChart(article.category, sizes, sizeStandard);
       onUpdateArticle({
         ...article,
         sizeChart: synced,
@@ -137,7 +227,7 @@ export const SizeChartPanel: React.FC<SizeChartPanelProps> = ({
    */
   const applyCategoryTemplate = (selectedCategory?: CategoryType) => {
     const targetCat = selectedCategory || article.category;
-    const templateChart = buildCategoryDefaultSizeChart(targetCat, sizes);
+    const templateChart = buildCategoryDefaultSizeChart(targetCat, sizes, sizeStandard);
     const existing = article.sizeChart || [];
 
     const merged: SizeChartRow[] = templateChart.map((templateRow) => {
@@ -342,19 +432,48 @@ export const SizeChartPanel: React.FC<SizeChartPanelProps> = ({
         {/* Pemilihan template kategori sengaja tidak diletakkan di sini.
             Template menimpa angka rekomendasi, jadi aksinya ditempatkan di dalam
             modal kelola variabel agar tidak terpicu sekali klik saat menyunting. */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <select
+            aria-label="Standar ukuran regional"
+            value={sizeStandard}
+            onChange={(e) => handleApplyRegionalStandard(e.target.value as SizeStandardKey)}
+            className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-indigo-950 focus:border-indigo-500 focus:outline-none"
+          >
+            {(Object.keys(SIZE_STANDARD_LABELS) as SizeStandardKey[]).map((key) => (
+              <option key={key} value={key}>
+                {SIZE_STANDARD_LABELS[key].shortLabel}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={aiSizeBusy}
+            onClick={() => void handleAiGenerateSizeChart()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {aiSizeBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            <span>{aiSizeBusy ? 'Menyusun…' : 'AI Size Chart'}</span>
+          </button>
           <button
             onClick={() => setShowManageModal(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-colors shadow-2xs cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-white text-indigo-800 text-[11px] font-bold hover:bg-indigo-50 transition-colors cursor-pointer"
           >
             <Settings2 className="w-3.5 h-3.5" />
-            <span>Pilih &amp; Kelola Variabel</span>
-            <span className="px-1.5 py-0.2 rounded-full bg-indigo-800 text-[10px] font-mono">
-              {currentChart.length}
-            </span>
+            <span>Variabel ({currentChart.length})</span>
           </button>
         </div>
       </div>
+
+      {aiSizeNotice && (
+        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
+          {aiSizeNotice}
+        </p>
+      )}
+      {aiSizeError && (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-semibold text-rose-700">
+          {aiSizeError}
+        </p>
+      )}
 
       {/* Keterangan angka rekomendasi vs angka baku internal */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[10px]">

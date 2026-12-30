@@ -109,19 +109,19 @@ export const ArticleStickyHeader: React.FC<ArticleStickyHeaderProps> = ({
 
         {/* Tab tampilan artikel */}
         <div className="scrollbar-none flex max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap bg-slate-100 p-1 rounded-xl text-[11px] sm:text-xs font-bold border border-slate-200 self-stretch lg:self-auto dark:bg-slate-900 dark:border-slate-800">
+          <button type="button" onClick={() => onSelectTab('workspace')} className={tabClass('workspace')}>
+            <Layers className="w-3.5 h-3.5" />
+            <span>Studio</span>
+          </button>
+
           <button type="button" onClick={() => onSelectTab('brief')} className={tabClass('brief')}>
             <FileText className="w-3.5 h-3.5" />
             <span>Brief</span>
           </button>
 
-          <button type="button" onClick={() => onSelectTab('workspace')} className={tabClass('workspace')}>
-            <Layers className="w-3.5 h-3.5" />
-            <span>Article Studio</span>
-          </button>
-
           <button type="button" onClick={() => onSelectTab('implementation')} className={tabClass('implementation')}>
             <Rocket className="w-3.5 h-3.5" />
-            <span>Produksi &amp; PO</span>
+            <span>Produksi</span>
           </button>
 
           <button type="button" onClick={() => onSelectTab('detail')} className={tabClass('detail')}>
@@ -157,48 +157,43 @@ export const ArticleStickyHeader: React.FC<ArticleStickyHeaderProps> = ({
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 border border-[#087E79]/25 text-[#087E79] text-xs font-bold hover:bg-[#087E79] hover:text-white transition-all"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Minta Approval</span>
+            <span>Approval</span>
           </button>
         </div>
       </div>
 
-      {/* Pinned Live Financial Ribbon — HPP, MSRP, Gross Margin & Planned Budget selalu terlihat */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-slate-100 bg-slate-50/80 px-3.5 py-1.5 text-[11px] dark:border-slate-800/80 dark:bg-slate-900/60">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
-            <TrendingUp className="w-3 h-3 text-[#087E79]" />
-            HPP Live:
-            <strong className="font-mono text-slate-900 dark:text-white">{formatIDR(liveHPP)}</strong>
-          </span>
-          <span className="text-slate-500 dark:text-slate-400">
-            Harga Jual (MSRP):{' '}
-            <strong className={`font-mono ${msrp > 0 ? 'text-[#087E79] dark:text-teal-300' : 'text-amber-600'}`}>
-              {msrp > 0 ? formatIDR(msrp) : 'Belum diset'}
-            </strong>
-          </span>
-          <span className="text-slate-500 dark:text-slate-400">
-            Margin:{' '}
-            <strong className={`font-mono ${grossMargin >= 45 ? 'text-emerald-700 dark:text-emerald-400' : grossMargin > 0 ? 'text-amber-700' : 'text-slate-400'}`}>
-              {msrp > 0 ? `${grossMargin}%` : '—'}
-            </strong>
-          </span>
-          {plannedQty > 0 && (
-            <span className="hidden sm:inline text-slate-500 dark:text-slate-400">
-              Rencana Drop:{' '}
-              <strong className="font-mono text-slate-900 dark:text-white">
-                {plannedQty} pcs ({formatIDR(plannedBudget)})
+      {/* Compact Desktop-Only Financial Strip (keeps mobile clean & spacious) */}
+      {(liveHPP > 0 || msrp > 0 || plannedQty > 0) && (
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-slate-100 bg-slate-50/70 px-3.5 py-1 text-[11px] dark:border-slate-800/80 dark:bg-slate-900/60">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {liveHPP > 0 && (
+              <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                <TrendingUp className="w-3 h-3 text-[#087E79]" />
+                HPP: <strong className="font-mono text-slate-900 dark:text-white">{formatIDR(liveHPP)}</strong>
+              </span>
+            )}
+            <span className="text-slate-500 dark:text-slate-400">
+              MSRP:{' '}
+              <strong className={`font-mono ${msrp > 0 ? 'text-[#087E79] dark:text-teal-300' : 'text-slate-400'}`}>
+                {msrp > 0 ? formatIDR(msrp) : 'Menyusul'}
               </strong>
             </span>
-          )}
+            {msrp > 0 && liveHPP > 0 && (
+              <span className="text-slate-500 dark:text-slate-400">
+                Margin:{' '}
+                <strong className={`font-mono ${grossMargin >= 45 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700'}`}>
+                  {grossMargin}%
+                </strong>
+              </span>
+            )}
+            {plannedQty > 0 && (
+              <span className="text-slate-500 dark:text-slate-400">
+                Drop: <strong className="font-mono text-slate-900 dark:text-white">{plannedQty} pcs ({formatIDR(plannedBudget)})</strong>
+              </span>
+            )}
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => onSelectTab('workspace')}
-          className="text-[10px] font-bold text-[#087E79] hover:underline"
-        >
-          Atur Harga, Warna &amp; Pola →
-        </button>
-      </div>
+      )}
     </div>
   );
 };

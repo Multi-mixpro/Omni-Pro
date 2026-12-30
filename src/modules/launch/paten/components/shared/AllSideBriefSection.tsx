@@ -214,6 +214,7 @@ export const AllSideBriefSection: React.FC<AllSideBriefSectionProps> = ({
     setStatusMessage('');
     try {
       const res = await draftProductSpecWithAi({
+        scope: 'sides',
         article_code: article.code,
         article_name: article.name,
         category: article.category,

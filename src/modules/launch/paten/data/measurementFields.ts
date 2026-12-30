@@ -142,55 +142,79 @@ export function measurementFieldCount(category: CategoryType): number {
   return measurementFieldsForCategory(category).length;
 }
 
+export type SizeStandardKey = 'id_asean_regular' | 'id_asean_oversize' | 'intl_us_eu';
+
+export const SIZE_STANDARD_LABELS: Record<SizeStandardKey, { label: string; shortLabel: string; description: string }> = {
+  id_asean_regular: {
+    label: 'Standar Indonesia / ASEAN (Reguler)',
+    shortLabel: '🇮🇩 Indo / ASEAN',
+    description: 'Proporsi tubuh lokal Indonesia & Asia Tenggara (Default PATEN).',
+  },
+  id_asean_oversize: {
+    label: 'Standar Indonesia / ASEAN (Boxy / Oversize)',
+    shortLabel: '🇮🇩 ASEAN Oversize',
+    description: 'Cutting streetwear boxy / drop-shoulder lokal (+4 cm dada, bahu turun).',
+  },
+  intl_us_eu: {
+    label: 'Standar Internasional (US / EU)',
+    shortLabel: '🌐 US / EU',
+    description: 'Sizing ekspor lebih besar & lebih panjang (+3–5 cm dari lokal).',
+  },
+};
+
 /**
- * Buat angka target pengukuran garmen realistis per size (misal S, M, L, XL, 2XL atau 28, 30, 32).
- * Dipergunakan untuk menginjeksi rekomendasi data awal yang sinkron dengan sizeSet artikel.
+ * Buat angka target pengukuran garmen realistis per size berdasarkan Standar Regional
+ * (DEFAULT: Standar Indonesia / ASEAN — akurat membedakan Jaket vs Kaos vs Celana).
  */
 export function generateDefaultTargetValues(
   fieldCode: string,
-  sizes: string[]
+  sizes: string[],
+  standard: SizeStandardKey = 'id_asean_regular',
+  category?: CategoryType,
 ): Record<string, number> {
   const values: Record<string, number> = {};
+  const isJacket = category === 'Jacket / Hoodie';
 
+  // Baseline M (atau 30 untuk celana) sesuai proporsi tubuh Indonesia / ASEAN
   const baseSpecs: Record<string, { base: number; step: number }> = {
-    // T-Shirt / Shirt
-    CHEST_WIDTH_HALF: { base: 51, step: 3 },
-    BODY_LENGTH_HPS: { base: 70, step: 2 },
-    SHOULDER_WIDTH: { base: 46, step: 2 },
-    SLEEVE_LENGTH: { base: 21, step: 1 },
-    SLEEVE_OPENING_HALF: { base: 17, step: 1 },
-    BOTTOM_SWEEP_HALF: { base: 51, step: 3 },
-    NECK_WIDTH: { base: 18, step: 0.5 },
-    NECK_DROP_FRONT: { base: 9, step: 0.5 },
-    ARMHOLE_STRAIGHT: { base: 23, step: 1 },
+    // T-Shirt / Shirt vs Jacket / Hoodie (Indo/ASEAN)
+    CHEST_WIDTH_HALF: isJacket ? { base: 55, step: 2.5 } : { base: 50, step: 2.5 },
+    BODY_LENGTH_HPS: isJacket ? { base: 67, step: 2 } : { base: 69, step: 2 },
+    SHOULDER_WIDTH: isJacket ? { base: 47, step: 2 } : { base: 45, step: 2 },
+    SLEEVE_LENGTH: isJacket ? { base: 61, step: 2 } : { base: 21, step: 1 },
+    SLEEVE_OPENING_HALF: { base: 17, step: 0.8 },
+    BOTTOM_SWEEP_HALF: isJacket ? { base: 52, step: 2.5 } : { base: 50, step: 2.5 },
+    NECK_WIDTH: { base: 17.5, step: 0.5 },
+    NECK_DROP_FRONT: { base: 8.5, step: 0.5 },
+    ARMHOLE_STRAIGHT: isJacket ? { base: 25, step: 1 } : { base: 22.5, step: 1 },
 
-    // Jacket / Hoodie
-    CUFF_WIDTH_HALF: { base: 9.5, step: 0.5 },
-    HOOD_HEIGHT: { base: 36, step: 1 },
-    HOOD_WIDTH: { base: 26, step: 1 },
-    ZIPPER_LENGTH: { base: 65, step: 2 },
-    RIB_HEIGHT_HEM: { base: 6, step: 0 },
+    // Jacket / Hoodie detail
+    CUFF_WIDTH_HALF: { base: 10, step: 0.5 },
+    HOOD_HEIGHT: { base: 35, step: 1 },
+    HOOD_WIDTH: { base: 25, step: 1 },
+    ZIPPER_LENGTH: { base: 63, step: 2 },
+    RIB_HEIGHT_HEM: { base: 5.5, step: 0 },
 
-    // Pants / Shorts
-    WAIST_RELAXED: { base: 79, step: 4 },
+    // Pants / Shorts (Indo/ASEAN)
+    WAIST_RELAXED: { base: 78, step: 4 },
     HIP_WIDTH_HALF: { base: 50, step: 2 },
-    INSEAM_LENGTH: { base: 75, step: 1 },
-    OUTSEAM_LENGTH: { base: 100, step: 2 },
-    LEG_OPENING_HALF: { base: 17, step: 1 },
+    INSEAM_LENGTH: { base: 73, step: 1 },
+    OUTSEAM_LENGTH: { base: 98, step: 2 },
+    LEG_OPENING_HALF: { base: 18, step: 0.8 },
     THIGH_WIDTH_HALF: { base: 29.5, step: 1.5 },
     FRONT_RISE: { base: 27, step: 1 },
-    BACK_RISE: { base: 37, step: 1 },
+    BACK_RISE: { base: 36, step: 1 },
     KNEE_WIDTH_HALF: { base: 21, step: 1 },
 
-    // Skirt / Dress
-    BUST_WIDTH_HALF: { base: 47, step: 3 },
-    WAIST_WIDTH_HALF: { base: 36, step: 2 },
-    TOTAL_LENGTH_HPS: { base: 112, step: 2 },
-    HEM_SWEEP_HALF: { base: 65, step: 4 },
+    // Skirt / Dress (Indo/ASEAN)
+    BUST_WIDTH_HALF: { base: 46, step: 2.5 },
+    WAIST_WIDTH_HALF: { base: 35, step: 2 },
+    TOTAL_LENGTH_HPS: { base: 108, step: 2 },
+    HEM_SWEEP_HALF: { base: 62, step: 3.5 },
 
     // Hat / Cap
-    HEAD_CIRCUMFERENCE: { base: 58, step: 2 },
-    CROWN_HEIGHT_FRONT: { base: 16.5, step: 0.5 },
+    HEAD_CIRCUMFERENCE: { base: 57, step: 1.5 },
+    CROWN_HEIGHT_FRONT: { base: 16, step: 0.5 },
     VISOR_LENGTH: { base: 7, step: 0.2 },
     VISOR_WIDTH: { base: 18, step: 0.5 },
 
@@ -202,7 +226,20 @@ export function generateDefaultTargetValues(
     STRAP_WIDTH: { base: 7, step: 0 },
   };
 
-  const spec = baseSpecs[fieldCode] || { base: 50, step: 2 };
+  const spec = { ...(baseSpecs[fieldCode] || { base: 50, step: 2 }) };
+
+  // Adjust delta for ASEAN Oversize or US/EU International
+  if (standard === 'id_asean_oversize') {
+    if (['CHEST_WIDTH_HALF', 'BOTTOM_SWEEP_HALF'].includes(fieldCode)) spec.base += 4;
+    if (fieldCode === 'SHOULDER_WIDTH') spec.base += 3.5;
+    if (fieldCode === 'SLEEVE_LENGTH') spec.base += isJacket ? 1.5 : 2.5;
+    if (['THIGH_WIDTH_HALF', 'LEG_OPENING_HALF', 'HIP_WIDTH_HALF'].includes(fieldCode)) spec.base += 2;
+  } else if (standard === 'intl_us_eu') {
+    if (['CHEST_WIDTH_HALF', 'BOTTOM_SWEEP_HALF', 'HIP_WIDTH_HALF'].includes(fieldCode)) spec.base += 3;
+    if (['BODY_LENGTH_HPS', 'OUTSEAM_LENGTH', 'INSEAM_LENGTH'].includes(fieldCode)) spec.base += 3;
+    if (['SHOULDER_WIDTH', 'SLEEVE_LENGTH'].includes(fieldCode)) spec.base += 2;
+    if (fieldCode === 'WAIST_RELAXED') spec.base += 4;
+  }
 
   const mIndex = sizes.findIndex((s) => s.trim().toUpperCase() === 'M' || s.trim() === '30');
   const baseIndex = mIndex !== -1 ? mIndex : Math.floor((sizes.length - 1) / 2);
@@ -216,11 +253,13 @@ export function generateDefaultTargetValues(
 }
 
 /**
- * Buat SizeChartRow default yang lengkap dan sinkron dengan kategori & sizeSet artikel.
+ * Buat SizeChartRow default yang lengkap dan sinkron dengan kategori & sizeSet artikel
+ * menggunakan Standar Indonesia / ASEAN sebagai default.
  */
 export function buildCategoryDefaultSizeChart(
   category: CategoryType,
-  sizes: string[]
+  sizes: string[],
+  standard: SizeStandardKey = 'id_asean_regular',
 ): import('../types').SizeChartRow[] {
   const allFields = measurementFieldsForCategory(category);
   const requiredAndRecommended = allFields.filter(
@@ -232,7 +271,7 @@ export function buildCategoryDefaultSizeChart(
     fieldId: field.id,
     fieldName: field.labelId,
     tolerance: field.defaultTolerance,
-    targetValues: generateDefaultTargetValues(field.code, sizes),
+    targetValues: generateDefaultTargetValues(field.code, sizes, standard, category),
     sampleActualValues: {},
   }));
 }

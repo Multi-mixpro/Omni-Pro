@@ -431,6 +431,7 @@ export const PatternPanel: React.FC<PatternPanelProps> = ({ article, onUpdateArt
     setDraftNotice('');
     try {
       const res = await draftProductSpecWithAi({
+        scope: 'pattern',
         article_code: article.code,
         article_name: article.name,
         category: article.category,
